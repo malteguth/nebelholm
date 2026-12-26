@@ -31,7 +31,7 @@
     const offen = [...document.querySelectorAll('dialog[open]')].pop(); // sonst läge die Blase unter dem Blatt
     const b = h('div.rufblase', { 'data-crew': spieler.crew, role: 'status', style: { '--crew': G.crews[spieler.crew].farbe } }, h('i', { html: rufZeichen(r, 40) }), h('span', null, h('span.nur-vorlesen', null, `${spieler.name}: `), G.rufe[r]));
     (offen || document.body).append(b);
-    const z = ziel.getBoundingClientRect(), g = b.getBoundingClientRect();
+    const z = ziel.getBoundingClientRect(), g = { width: b.offsetWidth, height: b.offsetHeight }; // ohne die Verkleinerung beim Einblenden
     const mitte = z.left + z.width / 2, links = Math.max(6, Math.min(innerWidth - g.width - 6, mitte - g.width / 2));
     b.style.left = links + 'px';
     b.style.top = Math.min(innerHeight - g.height - 6, z.bottom + 9) + 'px';
