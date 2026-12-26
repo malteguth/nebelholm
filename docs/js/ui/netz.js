@@ -43,7 +43,7 @@
     try {
       leitung = leitung || new L.RealtimeClient(SERVER.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: SERVER.key } });
       e.k = leitung.channel(name, { config: { broadcast: { self: false }, presence: { key: kennung.slice(0, 8) } } });
-      e.k.on('broadcast', { event: 'neu' }, (m) => { const r = m?.payload?.rev; if (e.tisch && (r === -1 || !(r <= e.tisch.rev))) e.tisch.hole(); });
+      e.k.on('broadcast', { event: 'neu' }, (m) => { const r = m?.payload?.rev; if (e.tisch && (r === -1 || !(r <= e.tisch.rev) || m.payload.ruf)) e.tisch.hole(); });
       e.k.on('presence', { event: 'sync' }, () => e.tisch?.werIstDa());
       e.k.subscribe((status) => { const war = e.verbunden; e.verbunden = status === 'SUBSCRIBED'; if (e.verbunden && e.tisch) { e.tisch.zeigeDich(); if (!war) e.tisch.hole(); } });
       kanaele.set(name, e);
@@ -52,9 +52,9 @@
   };
 
   class Tisch {
-    /** beiNeu(antwort) bei jedem neuen Stand, beiWeg() wenn die Partie gelöscht wurde, beiDa(Set) wer gerade da ist */
-    constructor(id, { beiNeu, beiWeg, beiDa }) {
-      Object.assign(this, { id, beiNeu, beiWeg, beiDa, rev: 0, platz: null, zu: false, stoerung: 0 });
+    /** beiNeu(antwort) bei jedem neuen Stand, beiWeg() wenn die Partie gelöscht wurde, beiDa(Set) wer gerade da ist, beiRuf(liste) frische Reaktionen */
+    constructor(id, { beiNeu, beiWeg, beiDa, beiRuf }) {
+      Object.assign(this, { id, beiNeu, beiWeg, beiDa, beiRuf, rev: 0, platz: null, zu: false, stoerung: 0 });
       this.leitung = kanal(this);
       this.sicht = () => { if (!document.hidden) this.hole(); };
       document.addEventListener('visibilitychange', this.sicht);
@@ -72,7 +72,7 @@
       try {
         const d = await ruf('stand', { id: this.id, rev: this.rev || undefined });
         this.stoerung = 0;
-        if (!d.gleich) this.nimm(d);
+        if (d.gleich) this.nimmRufe(d); else this.nimm(d);
       } catch (e) {
         if (this.zu) return;
         if (e.code === 'weg') { this.schliesse(); this.beiWeg && this.beiWeg(); return; }
@@ -80,7 +80,8 @@
       } finally { this.laeuft = false; if (this.nochmal) { this.nochmal = false; this.hole(); } }
     }
     /** Antwort des Servers übernehmen, auch die auf eigene Züge */
-    nimm(d) { if (this.zu || !(d.rev > this.rev)) return false; this.rev = d.rev; this.beiNeu && this.beiNeu(d); return true; }
+    nimm(d) { this.nimmRufe(d); if (this.zu || !(d.rev > this.rev)) return false; this.rev = d.rev; this.beiNeu && this.beiNeu(d); return true; }
+    nimmRufe(d) { if (!this.zu && d.rufe?.length && this.beiRuf) this.beiRuf(d.rufe); }
     schliesse() {
       if (this.zu) return;
       this.zu = true; clearTimeout(this.uhr);

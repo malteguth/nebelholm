@@ -2,7 +2,7 @@
 (() => {
   const NH = globalThis.NH;
   const ui = NH.ui;
-  const { h, leere, sym, wappen, marke, merk, meldung, blatt, frage, seite, umriss } = ui;
+  const { h, leere, sym, wappen, emblem, marke, merk, meldung, blatt, frage, seite, umriss } = ui;
   const G = NH.g;
   const CREWS = Object.keys(G.crews);
   const BOTNAME = { krabbe: 'Krabbert', wal: 'Waltraud', moewe: 'Emma', krake: 'Oktavia', otter: 'Ottokar', robbe: 'Robberta' };
@@ -18,26 +18,29 @@
       form: 'rund', ziel: 10, stufe: 'clever', module: {},
     };
     if (!f.plaetze[0].name) f.plaetze[0].name = merk.lies('name', '') || '';
+    if (f.plaetze[0].typ === 'mensch') f.plaetze[0].wappen = ui.meinWappen();
     f.module = Object.fromEntries(Object.entries(f.module || {}).filter(([id]) => NH.MODULE.some((m) => m.id === id)));
     if (!NH.FORMEN[f.form]) f.form = 'rund';
 
     const plaetze = h('div.plaetze');
     const freieCrew = (ausser) => CREWS.find((c) => !f.plaetze.some((p, i) => i !== ausser && p.crew === c));
     const crewWahl = (i) => {
-      blatt({ titel: 'Mannschaft wählen', klasse: 'klein', inhalt: (zu) => h('div.crewwahl', null, CREWS.map((c) => {
+      blatt({ titel: 'Mannschaft wählen', klasse: 'klein', fuss: f.plaetze[i].typ === 'mensch' ? (zu) => h('button.knopf.hell', { type: 'button', onclick: () => { zu(); gestalte(i); } }, f.plaetze[i].wappen ? 'Wappen ändern' : 'Eigenes Wappen gestalten') : null, inhalt: (zu) => h('div.crewwahl', null, CREWS.map((c) => {
         const wer = f.plaetze.findIndex((p) => p.crew === c);
         return h('button', { type: 'button', 'aria-pressed': String(wer === i), onclick: () => { if (wer >= 0 && wer !== i) { f.plaetze[wer].crew = f.plaetze[i].crew; if (f.plaetze[wer].typ === 'bot') f.plaetze[wer].name = BOTNAME[f.plaetze[wer].crew]; } f.plaetze[i].crew = c; if (f.plaetze[i].typ === 'bot') f.plaetze[i].name = BOTNAME[c]; zu(); mal(); } }, h('i', { html: wappen(c, 52) }), G.crews[c].name);
       })) });
     };
+    const gestalte = async (i) => { const p = f.plaetze[i], w = await ui.wappenEditor({ wappen: p.wappen, crew: p.crew, merken: i === 0 }); if (w !== undefined) { p.wappen = w; mal(); } };
     const mal = () => {
       leere(plaetze, f.plaetze.map((p, i) => {
         const typen = online ? (i === 0 ? null : [['frei', 'Freund'], ['bot', 'Computer']]) : [['mensch', 'Mensch'], ['bot', 'Computer']];
         return h('div.platz', { style: { '--crew': G.crews[p.crew].farbe } },
-          h('button.crewknopf', { type: 'button', 'aria-label': `Mannschaft ${G.crews[p.crew].name} ändern`, html: wappen(p.crew, 44), onclick: () => crewWahl(i) }),
+          h('button.crewknopf', { type: 'button', 'aria-label': `Mannschaft ${G.crews[p.crew].name} ändern`, html: emblem(p.typ === 'mensch' ? p : { crew: p.crew }, 44), onclick: () => crewWahl(i) }),
           p.typ === 'mensch' ? h('input', { id: `platz-${online ? 'o' : 'l'}-${i}`, type: 'text', maxlength: '14', value: p.name, placeholder: i === 0 ? 'Dein Name' : `Spieler ${i + 1}`, 'aria-label': `Name von Platz ${i + 1}`, autocomplete: 'off', oninput: (ev) => { p.name = ev.target.value; } }) : h('span.platzname', null, p.typ === 'frei' ? 'Noch frei' : p.name),
           typen && h('div.umschalter', null, typen.map(([t, n]) => h('button', { type: 'button', 'aria-pressed': String(p.typ === t), onclick: () => { p.typ = t; p.name = t === 'bot' ? BOTNAME[p.crew] : ''; mal(); } }, n))),
           f.plaetze.length > 2 && i > 0 && h('button.rund.klein', { type: 'button', 'aria-label': 'Platz entfernen', html: sym.zu, onclick: () => { f.plaetze.splice(i, 1); mal(); } }));
-      }), f.plaetze.length < 4 && h('button.textknopf', { type: 'button', onclick: () => { const c = freieCrew(-1); f.plaetze.push({ crew: c, typ: online ? 'frei' : 'bot', name: online ? '' : BOTNAME[c] }); mal(); } }, h('i', { html: sym.plus }), 'Platz hinzufügen'));
+      }), f.plaetze.length < 4 && h('button.textknopf', { type: 'button', onclick: () => { const c = freieCrew(-1); f.plaetze.push({ crew: c, typ: online ? 'frei' : 'bot', name: online ? '' : BOTNAME[c] }); mal(); } }, h('i', { html: sym.plus }), 'Platz hinzufügen'),
+      f.plaetze[0].typ === 'mensch' && h('button.textknopf', { type: 'button', onclick: () => gestalte(0) }, h('i', { html: sym.stift }), f.plaetze[0].wappen ? 'Dein Wappen ändern' : 'Dein Wappen gestalten'));
       stufe.hidden = !f.plaetze.some((p) => p.typ === 'bot');
     };
 
@@ -84,7 +87,7 @@
       h('div.startleiste', null, h('button.knopf.rot.voll', { type: 'button', onclick: async () => {
         if (ui.partie.gemerkt() && !(await frage('Neue Partie beginnen?', 'Deine angefangene Partie auf diesem Gerät wird dabei ersetzt.', 'Neu beginnen'))) return;
         const { plaetze, opt, stufe } = f.lies();
-        ui.partie.neu({ spieler: plaetze.map(({ name, crew, typ }) => ({ name, crew, typ })), opt, stufe });
+        ui.partie.neu({ spieler: plaetze.map(({ name, crew, typ, wappen }) => ({ name, crew, typ, ...(typ === 'mensch' && wappen ? { wappen } : {}) })), opt, stufe });
       } }, 'Los gehts'))));
   };
 
@@ -116,7 +119,7 @@
       const text = p.status === 'offen' ? (frei ? `Code ${p.code}, ${frei} ${frei === 1 ? 'Platz' : 'Plätze'} frei` : 'Alle da, kann losgehen') : p.status === 'ende' ? `${p.plaetze[p.sieger]?.name || 'Jemand'} hat gewonnen` : meins ? 'Du bist dran' : dran ? `${dran.name} ist dran` : 'Läuft';
       return h('div.partiezeile', { klasse: meins ? 'dran' : '' },
         h('button.partieknopf', { type: 'button', onclick: () => (p.status === 'offen' ? inRunde(p.id) : ui.partie.oeffneOnline(p.id)) },
-          h('span.wappenreihe', null, p.plaetze.map((x) => h('i', { klasse: x.typ === 'frei' ? 'frei' : '', html: wappen(x.crew, 30) }))), h('b', null, p.titel), h('small', null, text)),
+          h('span.wappenreihe', null, p.plaetze.map((x) => h('i', { klasse: x.typ === 'frei' ? 'frei' : '', html: emblem(x, 30) }))), h('b', null, p.titel), h('small', null, text)),
         p.wirt && h('button.rund', { type: 'button', 'aria-label': `${p.titel} löschen`, html: sym.muell, onclick: async () => { if (await frage('Partie löschen?', 'Sie verschwindet für alle Mitspieler.', 'Löschen')) { try { await NH.netz.ruf('loeschen', { id: p.id }); laden(); } catch (e) { fehler(e); } } } }));
     };
     const laden = async () => {
@@ -142,7 +145,7 @@
       const { plaetze, opt, stufe } = f.lies();
       if (/^Spieler \d$/.test(plaetze[0].name)) { const n = await namenFragen(); if (!n) return; plaetze[0].name = n; }
       knopf.disabled = true;
-      try { const d = await NH.netz.ruf('anlegen', { titel: `Runde von ${plaetze[0].name}`, plaetze: plaetze.map(({ crew, typ, name }) => ({ crew, typ, name })), opt: { ...opt, stufe } }); inRunde(d.meta.id); } catch (e) { fehler(e); knopf.disabled = false; }
+      try { const d = await NH.netz.ruf('anlegen', { titel: `Runde von ${plaetze[0].name}`, plaetze: plaetze.map(({ crew, typ, name, wappen }, i) => ({ crew, typ, name, ...(i === 0 && wappen ? { wappen } : {}) })), opt: { ...opt, stufe } }); inRunde(d.meta.id); } catch (e) { fehler(e); knopf.disabled = false; }
     } }, 'Partie anlegen');
     return seite('Neue Online-Partie', h('div.hellblatt', null, f.el, h('div.startleiste', null, knopf)));
   };
@@ -159,14 +162,16 @@
     const mal = (p) => {
       const frei = p.plaetze.some((x) => x.typ === 'frei'), sitze = p.ich >= 0;
       const tue = async (a, daten = {}) => { try { tisch.nimm(await NH.netz.ruf(a, { id, ...daten })); } catch (e) { fehler(e); tisch.hole(); } };
-      const setzen = async (i) => { const name = await namenFragen(); if (name) tue('setzen', { platz: i, name }); };
+      const setzen = async (i) => { const name = await namenFragen(); if (name) tue('setzen', { platz: i, name, wappen: ui.meinWappen() }); };
+      const gestalte = async () => { const w = await ui.wappenEditor({ wappen: p.plaetze[p.ich].wappen, crew: p.plaetze[p.ich].crew, merken: true }); if (w !== undefined) tue('wappen', { wappen: w }); };
       leere(ziel, h('div.hellblatt', null, h('h2', null, p.titel),
         p.status === 'offen' && h('div.codebox', null, h('div', null, h('small', null, 'Euer Code'), h('b', null, p.code)), h('button.knopf.rot', { type: 'button', onclick: () => NH.netz.teile(p.code) }, h('i', { html: sym.teilen }), 'Einladen')),
-        h('div.plaetze', null, p.plaetze.map((x, i) => h('div.platz', null, h('i.crewknopf', { html: wappen(x.crew, 44) }),
+        h('div.plaetze', null, p.plaetze.map((x, i) => h('div.platz', null, h('i.crewknopf', { html: emblem(x, 44) }),
           h('span.platzname', null, x.typ === 'frei' ? 'Noch frei' : x.name, i === p.ich && h('small', null, ' das bist du'), x.typ === 'bot' && h('small', null, ' Computer')),
           !sitze && (x.typ === 'frei' || x.offen) && h('button.knopf.rot.schmal', { type: 'button', onclick: () => setzen(i) }, x.offen ? 'Das bin ich' : 'Hier sitzen'),
           p.wirt && p.status === 'offen' && x.typ === 'frei' && h('button.knopf.hell.schmal', { type: 'button', onclick: () => tue('platzart', { platz: i, typ: 'bot', name: BOTNAME[x.crew] }) }, 'Computer'),
           p.wirt && p.status === 'offen' && x.typ === 'bot' && h('button.knopf.hell.schmal', { type: 'button', onclick: () => tue('platzart', { platz: i, typ: 'frei' }) }, 'Freigeben'),
+          i === p.ich && p.status === 'offen' && h('button.knopf.hell.schmal', { type: 'button', onclick: gestalte }, 'Wappen'),
           i === p.ich && !p.wirt && p.status === 'offen' && h('button.knopf.hell.schmal', { type: 'button', onclick: () => tue('aufstehen') }, 'Aufstehen')))),
         h('p.leise', null, `${NH.FORMEN[p.opt.form]?.name || 'Rundholm'}, ${p.opt.ziel} Punkte`, Object.keys(p.opt.module || {}).length ? ', mit ' + Object.keys(p.opt.module).map((q) => NH.MODULE.find((x) => x.id === q)?.name || q).join(', ') : ', ohne Sonderregeln', '.'),
         p.status !== 'offen' ? [h('p.kasten', null, 'Diese Partie läuft schon.'), h('button.knopf.hell.voll', { type: 'button', onclick: () => ui.partie.oeffneOnline(id) }, 'Zuschauen')]

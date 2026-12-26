@@ -107,11 +107,12 @@
       for (const [ka, alt] of this.stege) if (!(ka in s.kanten)) { alt.el.remove(); this.stege.delete(ka); }
       let sortieren = false;
       for (const [ec, b] of Object.entries(s.ecken)) {
-        const schl = b.art + b.p + crew(b.p);
+        const w = s.spieler[b.p].wappen, schl = b.art + b.p + crew(b.p) + (w ? JSON.stringify(w) : '');
         if (this.bauten.get(ec)?.schl === schl) continue;
+        const neu = this.bauten.get(ec)?.schl.startsWith(b.art + b.p + crew(b.p)) ? '' : 'neu'; // nur das Wappen gewechselt
         this.bauten.get(ec)?.el.remove();
         const e = t.ecken[ec];
-        const el = svgEl('g', { transform: `translate(${z(e.x * R)} ${z(e.y * R)})` }, `<g class="${erst ? '' : 'neu'}">${this.bauwerk(b.art, crew(b.p))}</g>`);
+        const el = svgEl('g', { transform: `translate(${z(e.x * R)} ${z(e.y * R)})` }, `<g class="${erst ? '' : neu}">${w ? G.setze(G.wappenFahne(w), b.art === 'turm' ? 16 : 13, b.art === 'turm' ? -34 : -22) : ''}${this.bauwerk(b.art, crew(b.p))}</g>`);
         this.bauten.set(ec, { schl, el, y: e.y });
         sortieren = true;
       }

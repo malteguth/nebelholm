@@ -20,6 +20,7 @@
       this.geduld = null;
       this.zu = false;
       this.da = new Set();
+      this.rufNr = {};
     }
 
     /** Aktion eines Menschen an diesem Gerät. Gibt true zurück, wenn sie gilt. */
@@ -127,10 +128,27 @@
       this.tisch = new NH.netz.Tisch(this.id, {
         beiNeu: (d) => { this.rev = d.rev; this.meta = d.meta; this.wirt = d.meta.wirt; if (d.sicht) this.uebernimm(d.sicht); },
         beiWeg: () => { meldung('Der Gastgeber hat diese Partie gelöscht.'); NH.ui.geh('online'); },
+        beiRuf: (liste) => { for (const { p, r, nr } of liste) if (nr > (this.rufNr[p] || 0)) { this.rufNr[p] = nr; this.ansicht?.ruf(p, r); } },
         beiDa: (da) => { this.da = da; this.ansicht?.anwesend(); },
       });
       this.tisch.rev = this.rev;
       this.tisch.zeigeDich(this.ich);
+    }
+
+    /* ---------- Reaktionen und Wappen ---------- */
+    async rufe(r) {
+      if (this.zu || this.ich == null) return;
+      if (this.modus === 'lokal') return this.ansicht?.ruf(this.ich, r);
+      try { this.tisch.nimmRufe(await NH.netz.ruf('reaktion', { id: this.id, r })); } catch (e) { meldung(e.message, e.code === 'zuviel' ? '' : 'fehler'); }
+    }
+    /** eigenes Wappen mitten in der Partie wechseln, null = Zeichen der Mannschaft */
+    async wechsleWappen(w) {
+      if (this.zu || this.ich == null) return;
+      if (this.modus === 'lokal') {
+        const spieler = this.s.spieler.map((q, i) => { if (i !== this.ich) return q; const { wappen, ...rest } = q; return w ? { ...rest, wappen: w } : rest; });
+        return this.uebernimm({ ...this.s, spieler });
+      }
+      try { this.tisch.nimm(await NH.netz.ruf('wappen', { id: this.id, wappen: w })); } catch (e) { meldung(e.message, 'fehler'); }
     }
 
     schliesse() { this.zu = true; clearTimeout(this.uhr); this.tisch?.schliesse(); this.ansicht = null; }

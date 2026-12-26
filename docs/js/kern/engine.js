@@ -76,6 +76,24 @@
     ]),
   };
 
+  /* Eigene Wappen: nur feste Schlüssel, damit Server und Mitspieler nichts Fremdes gezeichnet bekommen.
+     Die Zeichnungen dazu stehen in js/grafik/heraldik.js. */
+  const WAPPEN = {
+    form: ['schild', 'rund', 'raute', 'banner', 'turnier'],
+    muster: ['voll', 'gespalten', 'geteilt', 'schraeg', 'geviert', 'streifen', 'sparren', 'rand', 'schach', 'wellen'],
+    zeichen: ['distel', 'laterne', 'anker', 'fisch', 'tanne', 'aehre', 'turm', 'mond', 'schluessel', 'hammer', 'feder', 'pilz'],
+    farbe: ['rot', 'orange', 'gold', 'gruen', 'petrol', 'blau', 'violett', 'schwarz', 'weiss'],
+  };
+
+  /** Wappen prüfen. Liefert ein sauberes Objekt oder null, wenn etwas nicht stimmt. */
+  NH.wappenLesen = function (x) {
+    if (!x || typeof x !== 'object') return null;
+    const { form, muster, zeichen, f1, f2, fz } = x;
+    const gut = WAPPEN.form.includes(form) && WAPPEN.muster.includes(muster) && WAPPEN.zeichen.includes(zeichen)
+      && [f1, f2, fz].every(f => WAPPEN.farbe.includes(f)) && fz !== f1;
+    return gut ? { form, muster, zeichen, f1, f2, fz } : null;
+  };
+
   const LOG_MAX = 160;
   const LAENGSTER_AB = 5;
   const LAUTESTES_AB = 3;
@@ -837,6 +855,53 @@
     s.logNr += 1;
     s.log.push(Object.assign({ nr: s.logNr, zug: s.zug }, eintrag));
     if (s.log.length > LOG_MAX) s.log.splice(0, s.log.length - LOG_MAX);
+    zaehle(s, eintrag);
+  }
+
+  /* ----- Zählung für den Rückblick -----
+     Das Protokoll ist begrenzt, deshalb zählt s.stat von Anfang an mit. NH.sicht nimmt s.stat heraus,
+     solange die Partie läuft. Partien von früher zählen ab der ersten Aktion mit dieser Fassung,
+     s.stat.ab nennt den Zug, ab dem gezählt wurde. */
+  const SPIELERZAEHLER = ['erwartet', 'ertrag', 'tausch', 'kontor', 'geraubt', 'beraubt', 'abgegeben', 'sieben', 'karten', 'stege'];
+
+  function neueZaehlung(s) {
+    return {
+      ab: s.zug,
+      wuerfe: Array(13).fill(0),                             // Index = Augensumme
+      sp: s.spieler.map(() => Object.fromEntries(SPIELERZAEHLER.map(name => [name, 0]))),
+    };
+  }
+
+  const kartenzahl = karten => Object.values(karten || {}).reduce((n, x) => n + x, 0);
+
+  function zaehle(s, e) {
+    if (!s.stat) return;
+    const { sp, wuerfe } = s.stat, ich = sp[e.p];
+    switch (e.t) {
+      case 'wurf': {
+        const summe = e.w[0] + e.w[1];
+        wuerfe[summe] += 1;
+        if (summe === 7) ich.sieben += 1;
+        // Erwarteter Ertrag dieses Wurfs in Sechsunddreißigsteln, damit nur ganze Zahlen im Stand liegen
+        const topo = NH.topo(s.karte);
+        for (const f of s.karte.felder) {
+          if (f.i === s.nebel || !f.zahl || !LAND[f.land] || !LAND[f.land].rohstoff) continue;
+          for (const ecke of topo.felder[f.i].ecken) {
+            const bau = s.ecken[ecke];
+            if (bau && BAUTEN[bau.art]) sp[bau.p].erwartet += chance(f.zahl) * BAUTEN[bau.art].ertrag;
+          }
+        }
+        break;
+      }
+      case 'ertrag': for (const p of Object.keys(e.karten)) sp[p].ertrag += kartenzahl(e.karten[p]); break;
+      case 'handel': ich.tausch += 1; sp[e.mit].tausch += 1; break;
+      case 'kontor': ich.kontor += 1; break;
+      case 'raub': ich.geraubt += 1; sp[e.opfer].beraubt += 1; break;
+      case 'abwurf': ich.abgegeben += e.n; break;
+      case 'logbuchKauf': ich.karten += 1; break;
+      case 'bau': if (e.was === 'steg') ich.stege += 1; break;
+      case 'gruendung': if (e.was === 'steg') ich.stege += 1; break;
+    }
   }
 
   /** Karten aus dem Kontor an p, höchstens so viele wie da sind. Liefert, was wirklich ankam. */
@@ -1152,6 +1217,7 @@
   NH.sicht = function (s, p) {
     const v = klon(s);
     delete v.rng;
+    if (s.phase !== 'ende') delete v.stat;                   // der Rückblick kommt erst zum Schluss
     v.stapel = { anzahl: anzahl(s.stapel) };
     v.spieler.forEach((spieler, i) => {
       if (i === p) return;
@@ -1514,6 +1580,7 @@
     const w = mappe(klon(s));
     if (a.z !== undefined && a.z !== null) einmischen(w.s, a.z);
     w.s.aktionNr += 1;
+    if (!w.s.stat) w.s.stat = neueZaehlung(w.s);             // Partie von früher
     AKTIONEN[art](w, p, a);
     siegPruefen(w);
     return w.s;
@@ -1525,6 +1592,8 @@
 
   function neuerSpieler(vorgabe, i) {
     const v = klon(vorgabe || {});
+    const wappen = NH.wappenLesen(v.wappen);
+    if (wappen) v.wappen = wappen; else delete v.wappen;
     return Object.assign(v, {                                // Zusatzfelder der Oberfläche bleiben erhalten
       name: v.name || `Spieler ${i + 1}`,
       crew: v.crew || CREWS[i % CREWS.length],
@@ -1606,12 +1675,13 @@
     s.start = s.dran = ganzzahl(zieh, n);
     const hin = s.spieler.map((_, i) => (s.start + i) % n);
     s.gruendung = { reihe: [...hin, ...hin.slice().reverse()], i: 0, teil: 'huette', ecke: null };
+    s.stat = neueZaehlung(s);
     logge(s, { p: s.start, t: 'start' });
     ereignis(w, 'start', s.start);
     return s;
   };
 
   Object.assign(NH, {
-    ROHSTOFFE, LAND, KOSTEN, MATERIAL, KONTOR, BAUTEN, STAPEL, WAHRZEICHEN, FORMEN, CREWS, MODULE, Regelfehler,
+    ROHSTOFFE, LAND, KOSTEN, MATERIAL, KONTOR, BAUTEN, STAPEL, WAHRZEICHEN, FORMEN, CREWS, MODULE, WAPPEN, Regelfehler,
   });
 })();

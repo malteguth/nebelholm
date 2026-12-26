@@ -38,12 +38,18 @@ const lager = {
     if (!r.ok) throw new Error(`Datenbank ${r.status} ${await r.text()}`);
     return (await r.json()).length === 1;
   },
+  // Kurzlebiges wie Reaktionen: gleiche Standnummer, damit niemand mitten im Zug neu laden muss
+  vermerke: async (id: string, felder: Record<string, unknown>, rev: number) => {
+    const r = await fetch(`${TAB}?id=eq.${id}&rev=eq.${rev}&select=id`, { method: "PATCH", headers: { ...kopf, Prefer: "return=representation" }, body: JSON.stringify(felder) });
+    if (!r.ok) throw new Error(`Datenbank ${r.status} ${await r.text()}`);
+    return (await r.json()).length === 1;
+  },
   loesche: async (id: string) => { await fetch(`${TAB}?id=eq.${id}`, { method: "DELETE", headers: kopf }); },
   // Partien, die 60 Tage niemand angefasst hat, verschwinden von selbst
   raeume: async () => { await fetch(`${TAB}?geaendert=lt.${new Date(Date.now() - 60 * 864e5).toISOString()}`, { method: "DELETE", headers: kopf }); },
 };
-const melde = async (id: string, rev: number) => {
-  await fetch(`${BASIS}/realtime/v1/api/broadcast`, { method: "POST", headers: kopf, body: JSON.stringify({ messages: [{ topic: `tisch-${id}`, event: "neu", payload: { rev } }] }) });
+const melde = async (id: string, rev: number, ruf = false) => {
+  await fetch(`${BASIS}/realtime/v1/api/broadcast`, { method: "POST", headers: kopf, body: JSON.stringify({ messages: [{ topic: `tisch-${id}`, event: "neu", payload: ruf ? { rev, ruf: true } : { rev } }] }) });
 };
 
 const behandle = baueServer((globalThis as any).NH, lager, melde);
