@@ -224,12 +224,13 @@ body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
 .orden svg{width:22px;height:22px}
 .punkt{width:9px;height:9px;border-radius:50%;background:#b9c7c3}
 .punkt.da{background:#2e9b57}
-.brettbox{position:relative;overflow:hidden}
-.brett{position:absolute;inset:0 0 40px;touch-action:none;cursor:default;overflow:hidden}
+/* Das Meer füllt die ganze Fläche. --fuss ist der Platz für Hinweise, die unten über dem Wasser schweben: dort liegt nie die Insel */
+.brettbox{position:relative;overflow:hidden;--fuss:40px}
+.brett{position:absolute;inset:0;touch-action:none;cursor:default;overflow:hidden}
 .brett.gezoomt{cursor:grab}
 .brett.waehlt{cursor:pointer}
 .brett-innen{width:100%;height:100%;transform-origin:0 0}
-.insel{width:100%;height:100%}
+.insel{width:100%;height:calc(100% - var(--fuss,0px))}
 .brett.raum{cursor:grab}
 .brett.raum.waehlt{cursor:pointer}
 .brett.raum canvas{display:block;width:100%;height:100%}
@@ -280,6 +281,9 @@ body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
 .angebot>.auswahltasten{margin-top:8px}
 .angebot .textknopf{width:100%;min-height:38px;margin-top:2px}
 .unten{background:var(--meer-tief);padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
+/* Zuschauer haben weder Karten noch Tasten, bei ihnen reicht das Meer bis zum Bildschirmrand */
+.unten:not(:has(>:not([hidden]))){display:none}
+.spiel:not(:has(>.unten>:not([hidden]))) .brettfuss{margin-bottom:env(safe-area-inset-bottom,0px)}
 .hand{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .hand[hidden],.tasten[hidden]{display:none}
 .rohkarte{position:relative;height:clamp(62px,10.4vh,84px);border-radius:10px;border:2px solid var(--papier);background:var(--ct);overflow:hidden;display:block}
@@ -396,7 +400,7 @@ body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
   .nur-schmal{display:none}
   .seitenplan{display:block;grid-column:2;grid-row:4;background:var(--papier);color:var(--tinte);overflow-y:auto;padding:12px 14px}
   .seitenplan h2{font-size:20px;color:var(--meer);margin-bottom:6px}
-  .brett{inset:0 0 64px}
+  .brettbox{--fuss:64px}
   .wuerfel{right:18px;top:18px;flex-direction:row;gap:6px}.wuerfel svg{width:62px;height:66px}
   .brettfuss{bottom:18px}
   .hinweis{font-size:19px;padding:9px 20px}
@@ -488,5 +492,5 @@ body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
 /* Schild neben die Reaktionstaste rücken */
 .ruftaste:not([hidden])~.ereignisschild{left:58px;max-width:min(58%,250px)}
 @media (min-width:1000px){.ruftaste:not([hidden])~.ereignisschild{left:64px;top:8px;max-width:330px}}
-/* Das bewegte Meer läuft unten weich in den Platz für Hinweise aus */
-.brett.raum::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(rgb(14 90 102/0),#0e5a66);pointer-events:none}
+/* Schmale Bildschirme: Schild so flach wie die Reaktionstaste, damit es keine Felder verdeckt */
+@media (max-width:999px){.ruftaste:not([hidden])~.ereignisschild{max-width:min(62%,250px);grid-template-columns:44px auto;gap:7px;min-height:44px;top:6px}.schildtext b{font-size:15px}.schildtext small{font-size:13px}}

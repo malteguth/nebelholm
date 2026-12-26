@@ -30,7 +30,7 @@
   const bild = (g, male, wdh) => { const c = document.createElement('canvas'); c.width = c.height = g; male(c.getContext('2d'), g); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; if (wdh) t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
   let sandBild = null;
   const strand = (land, mitte, halb, grob) => {
-    const d = kueste(land), s = grob ? 0.115 : 0.075, bx = halb.x + 1.1, bz = halb.z + 1.1, nx = Math.ceil((2 * bx) / s), nz = Math.ceil((2 * bz) / s);
+    const d = kueste(land), s = grob ? 0.125 : 0.092, bx = halb.x + 1.1, bz = halb.z + 1.1, nx = Math.ceil((2 * bx) / s), nz = Math.ceil((2 * bz) / s);
     const p = [], farben = [], uv = [], index = [], nr = new Int32Array((nx + 1) * (nz + 1)).fill(-1), da = new Float32Array(nr.length);
     const sand = new T.Color('#f3dfab'), nass = new T.Color('#b8935f'), pfad = new T.Color('#cfae78'), tief = new T.Color('#5fb7ab'), f = new T.Color();
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) da[j * (nx + 1) + i] = d(mitte.x - bx + i * s, mitte.z - bz + j * s);
@@ -51,7 +51,7 @@
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(farben, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals();
     sandBild ||= bild(256, (c, q) => { const r = zufall(3); c.fillStyle = '#f4f0ea'; c.fillRect(0, 0, q, q); for (let i = 0; i < 1500; i++) { c.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.75)' : `rgba(120,84,44,${0.12 + r() * 0.22})`; c.beginPath(); c.arc(r() * q, r() * q, 0.5 + r() * 1.2, 0, 7); c.fill(); } }, true);
-    const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, map: sandBild, roughness: 0.95 }));
+    const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: sandBild }));
     m.receiveShadow = true;
     return m;
   };
@@ -86,6 +86,9 @@
           vec3 f = mix(flach, halbtief, smoothstep(.12, .95, d - .2 + w * .5));
           f = mix(f * ton, tief, smoothstep(.55, 2.3, d + w * 1.1));
           f *= 1. + w * .32;
+          // Flach betrachtet spiegelt das Wasser den Himmel
+          vec3 blick = normalize(cameraPosition - o); float flachheit = pow(1. - clamp(blick.y + w * .22, 0., 1.), 2.2);
+          f = mix(f, vec3(.1, .52, .6) * ton, flachheit * .4);
           // Kämme wie mit dem Messer geschnitten
           vec2 q = p * vec2(.16, .52) + vec2(uhr * .008 + w * .06, uhr * .011);
           float kamm = texture2D(wellen, q).r + texture2D(wellen, q * 1.7 + .4).g * .5;
@@ -93,7 +96,7 @@
           f = mix(f, f * 1.45 + .012, k * .75);
           #ifdef FEIN
           // Glitzern der Sonne, nachts des Mondes
-          float g1 = texture2D(wellen, p * 1.9 + uhr * vec2(.05, .03)).r, g2 = texture2D(wellen, p * 1.6 - uhr * vec2(.035, .055)).g;
+          float g1 = texture2D(wellen, p * vec2(.9, 3.4) + uhr * vec2(.05, .03)).r, g2 = texture2D(wellen, p * vec2(.75, 2.9) - uhr * vec2(.035, .055)).g;
           float funkel = smoothstep(1.36, 1.5, g1 + g2) * smoothstep(-.1, .3, w);
           f += glanz * funkel * mix(.2, .12, nacht) * smoothstep(.3, .8, d) * smoothstep(.5, .62, b.r);
           // Lichtnetz im flachen Wasser
@@ -104,11 +107,11 @@
           for (int i = 0; i < 2; i++) { float z = fract(uhr * .085 + float(i) * .5 + a.r * .35), ort = mix(.3, .01, z); saum = max(saum, smoothstep(.028 * (1.2 - z), 0., abs(tf - ort)) * smoothstep(.0, .3, z) * smoothstep(.36, .56, r + z * .2) * .85); }
           saum *= 1. - smoothstep(.75, 1.15, d);
           f = mix(f, vec3(.86, .95, .92) * ton, clamp(saum, 0., 1.));
-          gl_FragColor = vec4(f, max(smoothstep(-.005, .2, tf) * .55 + smoothstep(.1, .28, tf) * .45, saum * .92));
+          gl_FragColor = vec4(f, max(max(smoothstep(-.005, .2, tf) * .55 + smoothstep(.1, .28, tf) * .45, smoothstep(.32, .6, d)), saum * .92)); // weiter draußen deckt das Wasser, dort endet der Meeresgrund
           #include <encodings_fragment>
         }`,
     });
-    const geo = new T.PlaneGeometry(70, 70); geo.rotateX(-Math.PI / 2);
+    const geo = new T.PlaneGeometry(200, 200); geo.rotateX(-Math.PI / 2); // reicht auch bei flachem Blick bis zum Bildrand
     const m = new T.Mesh(geo, stoff); m.position.set(mitte.x, ebene, mitte.z); m.renderOrder = -3;
     m.userData.raeume = () => { tiefe.dispose(); stoff.dispose(); geo.dispose(); };
     return m;
@@ -148,6 +151,15 @@
         }
       }
       for (const [farbe, n, r] of d.saat) { x.fillStyle = farbe; for (let i = 0; i < n; i++) { x.beginPath(); x.arc(q() * 512, q() * 512, r * (0.5 + q() * 0.6), 0, 7); x.fill(); } }
+      if (art === 'wiese') { // Bach mit sandigem Ufer, tiefer Rinne und Strömung
+        const lauf = B.teile.PRIEL.map(([a, b, r]) => [256 + a * 256, 256 + b * 256, r * 256]), breit = lauf.reduce((s, l) => s + l[2], 0) / lauf.length;
+        const linie = (b, farbe, versatz = 0) => { x.beginPath(); lauf.forEach(([a, c], i) => { const px = a + versatz; if (!i) return x.moveTo(px + (a - lauf[1][0]) * 2, c + (c - lauf[1][1]) * 2), x.lineTo(px, c); const [va, vc] = lauf[i - 1]; x.quadraticCurveTo(va + versatz, vc, (va + a) / 2 + versatz, (vc + c) / 2); }); const [z, y] = lauf.slice(-2); x.lineTo(y[0] + versatz, y[1]); x.lineTo(y[0] * 2 - z[0], y[1] * 2 - z[1]); x.lineWidth = b * 2; x.strokeStyle = farbe; x.stroke(); };
+        x.lineJoin = x.lineCap = 'round';
+        for (const [b, f] of [[1.42, 'rgba(47,122,92,.35)'], [1.28, '#cdb884'], [1.16, '#f0dba5'], [1.02, '#b99a68'], [0.95, '#8fd9d6'], [0.82, '#57c3c8'], [0.6, '#2fa6bd'], [0.36, '#1f8fae']]) linie(breit * b, f);
+        for (let i = 0; i < 9; i++) { x.setLineDash([10 + q() * 22, 40 + q() * 50]); x.lineDashOffset = q() * 90; linie(0.7 + q() * 0.5, 'rgba(235,252,250,.6)', (q() - 0.5) * breit * 1.3); }
+        x.setLineDash([]);
+        for (let i = 0; i < 34; i++) { const [a, c] = lauf[Math.floor(q() * lauf.length)], v = q() > 0.5 ? 1 : -1; x.fillStyle = ['#dfe3d6', '#a9b0a4', '#c9b58c'][i % 3]; x.beginPath(); x.ellipse(a + v * breit * (0.95 + q() * 0.25), c + (q() - 0.5) * 40, 2 + q() * 3, 1.6 + q() * 2, q() * 3, 0, 7); x.fill(); }
+      }
       // Rand: ausgetretener Saum, der in die Wege zwischen den Feldern übergeht
       const eck = Array.from({ length: 6 }, (_, i) => [256 + Math.sin((i * Math.PI) / 3) * 0.952 * 256, 256 - Math.cos((i * Math.PI) / 3) * 0.952 * 256]);
       eck.forEach(([ax, ay], i) => { const [bx, by] = eck[(i + 1) % 6]; for (let k = 0; k < 90; k++) { const u = q(), nach = q() ** 2.2 * 26, px = ax + (bx - ax) * u, py = ay + (by - ay) * u, l = Math.hypot(256 - px, 256 - py); x.globalAlpha = 0.75 - nach / 45; x.fillStyle = q() > 0.35 ? d.rand : mische(d.rand, '#d8bd8a', 0.5); x.beginPath(); x.ellipse(px + ((256 - px) / l) * nach, py + ((256 - py) / l) * nach, 3 + q() * 7, 2 + q() * 4, q() * 3, 0, 7); x.fill(); } });
@@ -158,7 +170,7 @@
         x.save(); x.translate(256 + a * 256, 256 + b * 256); x.scale(1, k / w); const v = x.createRadialGradient(0, 0, w * 0.25, 0, 0, w); v.addColorStop(0, `rgba(22,34,58,${0.42 * s})`); v.addColorStop(1, 'rgba(22,34,58,0)'); x.fillStyle = v; x.fillRect(-w, -w, 2 * w, 2 * w); x.restore();
       }
     });
-    const s = new T.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0 });
+    const s = new T.MeshLambertMaterial({ map: t });
     boeden.set(name, s);
     return s;
   };

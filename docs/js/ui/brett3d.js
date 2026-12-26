@@ -19,13 +19,25 @@
   const NEIGUNG = 0.68, KIPP = [0.05, 1.12], SCHWENK = 1.15, ZOOM = 3.6;
   const klemme = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  /* Schattenkanten aus neun oder vier statt siebzehn Abfragen, die Karte wird ohnehin nur bei Änderungen neu gezeichnet */
+  T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(/#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)/, `#if defined( SHADOWMAP_TYPE_PCF )
+    vec2 stelle = shadowCoord.xy * shadowMapSize - .5, u = fract(stelle), ecke = (floor(stelle) + .5) / shadowMapSize, s = 1. / shadowMapSize;
+    #define PROBE( i, j ) texture2DCompare( shadowMap, ecke + vec2( i, j ) * s, shadowCoord.z )
+    if (shadowMapSize.x > 2500.) { // Stufe fein: neun Abfragen, weiche Kante
+      u = fract(stelle + .5); ecke = (floor(stelle + .5) + .5) / shadowMapSize;
+      vec3 a = vec3(.5 * (1. - u.x) * (1. - u.x), .75 - (u.x - .5) * (u.x - .5), .5 * u.x * u.x);
+      vec3 b = vec3(.5 * (1. - u.y) * (1. - u.y), .75 - (u.y - .5) * (u.y - .5), .5 * u.y * u.y);
+      shadow = b.x * dot(a, vec3(PROBE(-1., -1.), PROBE(0., -1.), PROBE(1., -1.))) + b.y * dot(a, vec3(PROBE(-1., 0.), PROBE(0., 0.), PROBE(1., 0.))) + b.z * dot(a, vec3(PROBE(-1., 1.), PROBE(0., 1.), PROBE(1., 1.)));
+    } else shadow = mix(mix(PROBE(0., 0.), PROBE(1., 0.), u.x), mix(PROBE(0., 1.), PROBE(1., 1.), u.x), u.y);
+  #elif defined( SHADOWMAP_TYPE_PCF_SOFT )`);
+
   /* ---------- ein Renderer für alle Partien ---------- */
   let r3 = null, kaputt = false;
   const zeichner = () => {
     if (r3) return r3;
     r3 = new T.WebGLRenderer({ antialias: true, alpha: true });
     r3.outputEncoding = T.sRGBEncoding;
-    r3.shadowMap.enabled = true; r3.shadowMap.type = T.PCFSoftShadowMap; r3.shadowMap.autoUpdate = false; r3.localClippingEnabled = true;
+    r3.shadowMap.enabled = true; r3.shadowMap.type = T.PCFShadowMap; r3.shadowMap.autoUpdate = false; r3.localClippingEnabled = true;
     return r3;
   };
   const geht = () => {
@@ -34,7 +46,7 @@
   };
 
   /* ---------- Leben auf dem Meer: an, aus, Pause ---------- */
-  const WASSER = -0.06, TAKT = 33, RUHE = 180000, TEMPO = 0.36;
+  const WASSER = -0.06, TAKT = 33, RUHE = 180000, GEMACH = 20000, TEMPO = 0.36;
   const TAUCH = { auf: 2.6, zug: 7.5, ab: 3.4 }; // Sekunden: auftauchen, schwimmen, abtauchen
   let aktuell = null, wach = 0, bewegt = merk.lies('leben', true) !== false;
   const wecke = () => { wach = performance.now(); aktuell?.belebe(); };
@@ -47,7 +59,7 @@
   const insWasser = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
-      if (!nass.has(m.material)) { const n = m.material.clone(); if (m.material.type === 'MeshStandardMaterial') B.teile.saum(n); n.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -WASSER)]; nass.set(m.material, n); }
+      if (!nass.has(m.material)) { const n = m.material.clone(); if (m.material.type === 'MeshLambertMaterial' && m.material.vertexColors) B.teile.saum(n); n.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -WASSER)]; nass.set(m.material, n); }
       m.material = nass.get(m.material); m.castShadow = false; // der Schattenwurf wird nicht laufend neu berechnet
     });
     return g;
@@ -61,9 +73,9 @@
 
   /* ---------- Grafikstufen ---------- */
   const STUFEN = {
-    fein: { dichte: 2, schatten: 4096, boden: true, glanz: true, grob: false, klein: true },
-    mittel: { dichte: 1.6, schatten: 2048, boden: false, glanz: true, grob: false, klein: true },
-    sparsam: { dichte: 1, schatten: 1024, boden: false, glanz: false, grob: true, klein: false },
+    fein: { dichte: 2, punkte: 4.2e6, schatten: 3072, boden: true, glanz: true, grob: false, klein: true },
+    mittel: { dichte: 1.6, punkte: 2.4e6, schatten: 2048, boden: false, glanz: true, grob: false, klein: true },
+    sparsam: { dichte: 1, punkte: 1.3e6, schatten: 1024, boden: false, glanz: false, grob: true, klein: false },
   };
   let wunsch = merk.lies('grafik', 'auto'), gebremst = null;
   if (wunsch !== 'auto' && !STUFEN[wunsch]) wunsch = 'auto';
@@ -71,8 +83,10 @@
   const G3 = () => STUFEN[stufenName()];
 
   /* ---------- Vorrat fertiger Modelle ---------- */
-  const lager = new Map();
-  const modell = (name, bau, fuss) => { if (!lager.has(name)) lager.set(name, verschmelze(gruppe(bau()), fuss)); return lager.get(name).clone(); };
+  const lager = new Map(), EBENE = 1;
+  /** Gibt eine Kopie zurück, die selbst nicht gezeichnet wird: sammle() zeichnet alle gleichen gemeinsam */
+  const modell = (name, bau, fuss, steht) => { if (!lager.has(name)) lager.set(name, sammelbar(verschmelze(gruppe(bau()), fuss, steht))); return lager.get(name).clone(); };
+  const sammelbar = (g) => { g.traverse((m) => { if (m.isMesh) { m.layers.set(EBENE); m.geometry.computeBoundingSphere(); } }); return g; };
 
   const { BODEN } = B;
   const sechseck = (() => { // Spitze nach hinten, Bildkoordinaten aus der Lage
@@ -94,8 +108,8 @@
   /** Kopf des Schafs zwischen aufrecht (0) und am Boden (1) */
   const kopfhaltung = ({ kopf, tief }, nick = 0) => { kopf.position.set(0, 0.31 - tief * 0.21, 0.21 + tief * 0.04); kopf.rotation.x = 0.15 + tief * 0.65 + nick; };
   const landfeld = (art, spiegel, mitMuehle) => {
-    const g = new T.Group(), m = modell('brett-' + art, () => B.teile.land[art](true), H);
-    const b = new T.Mesh(sechseck, B.bodenBild(art, B.teile.land[art](), G3().boden)); b.position.y = OBEN - 0.002; b.receiveShadow = true;
+    const g = new T.Group(), fassung = G3().grob ? 'grob' : 'brett', m = modell(fassung + '-' + art, () => B.teile.land[art](fassung), H);
+    const b = new T.Mesh(sechseck, B.bodenBild(art, B.teile.land[art](), G3().boden)); b.position.y = OBEN - 0.002; b.receiveShadow = true; sammelbar(b);
     g.add(m, b);
     if (art === 'wiese') g.userData.schafe = B.teile.HERDE.map((o) => {
       const s = new T.Group(), kopf = modell('schafkopf', () => B.teile.schafKopf());
@@ -138,9 +152,11 @@
     return t;
   };
 
+  const schildForm = { rand: new T.CylinderGeometry(0.33, 0.33, 0.05, 28), bild: new T.CircleGeometry(0.29, 28), papier: new T.MeshLambertMaterial({ color: F.papier }) };
   const flach = (farbe, mehr) => new T.MeshBasicMaterial({ color: farbe, ...mehr });
   const oben = { depthTest: false, depthWrite: false, transparent: true };
 
+  const blick = new T.Frustum(), bildMatrix = new T.Matrix4(), kugel = new T.Sphere();
   class Brett3D {
     constructor({ beiWahl, beiInfo, beiAusfall } = {}) {
       Object.assign(this, { beiWahl, beiInfo, beiAusfall, raum: true, wahl: null });
@@ -153,6 +169,7 @@
       this.sonne = new T.DirectionalLight('#fff0d2', 0.86);
       this.sonne.castShadow = true; this.sonne.shadow.bias = -0.0008; this.sonne.shadow.normalBias = 0.02;
       this.szene.add(this.sonne, this.sonne.target);
+      this.stapel = new Map(); this.haufen = new T.Group(); this.szene.add(this.haufen); this.szene.matrixWorldAutoUpdate = false;
       this.stege = new Map(); this.bauten = new Map(); this.zahlen = new Map(); this.schilder = [];
       this.lWahl = new T.Group(); this.lGeist = new T.Group(); this.szene.add(this.lWahl, this.lGeist);
       this.finger = new Map(); this.bewegungen = new Set();
@@ -175,18 +192,47 @@
           b.start ??= zeit + (b.warte || 0);
           const u = klemme((zeit - b.start) / b.dauer, 0, 1);
           b.tu(u);
-          if (b.schatten && (u >= 1 || stufenName() === 'fein' || this.zaehler % 3 === 0)) this.schattenNeu = true;
+          if (b.schatten && (u >= 1 || this.zaehler % (stufenName() === 'fein' ? 2 : 3) === 0)) this.schattenNeu = true;
           if (u >= 1) { this.bewegungen.delete(b); b.ende?.(); }
         }
-        if (this.schattenNeu) { r3.shadowMap.needsUpdate = true; this.schattenNeu = false; }
+        if (this.schattenNeu) { r3.shadowMap.needsUpdate = this.schattenJetzt = true; this.schattenNeu = false; }
         this.zaehler = (this.zaehler || 0) + 1;
         const lebt = this.lebt(), seit = Math.min(0.12, (zeit - (this.letztes || zeit)) / 1000); this.letztes = zeit;
         if (lebt) this.lebe(zeit); else this.zuletzt = 0;
         this.qualme(seit);
-        r3.render(this.szene, this.kam);
+        this.sammle(); r3.render(this.szene, this.kam);
         if (this.bewegungen.size) this.male();
-        else if (lebt) this.pause = setTimeout(() => this.male(), TAKT - 12);
+        else if (lebt) this.pause = setTimeout(() => this.male(), this.takt() - 12);
       });
+    }
+    /** Millisekunden zwischen zwei Bildern: schaut gerade niemand genau hin, reichen weniger */
+    takt() { return stufenName() === 'sparsam' ? 66 : performance.now() - wach > GEMACH ? 50 : TAKT; }
+    /** Alle gleichen Modelle in einem Zug zeichnen: Matrizen der sichtbaren Kopien je Netz einsammeln */
+    sammle() {
+      const alle = this.schattenJetzt; this.schattenJetzt = false; // für den Schatten zählt auch, was außerhalb des Bildes steht
+      this.szene.updateMatrixWorld();
+      if (!alle) blick.setFromProjectionMatrix(bildMatrix.multiplyMatrices(this.kam.projectionMatrix, this.kam.matrixWorldInverse));
+      for (const s of this.stapel.values()) s.n = 0;
+      const suche = (o) => {
+        if (!o.visible) return;
+        if (o.isMesh && o.layers.mask === 1 << EBENE && (alle || blick.intersectsSphere(kugel.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld)))) this.lege(o);
+        for (const k of o.children) suche(k);
+      };
+      suche(this.szene);
+      for (const s of this.stapel.values()) { s.netz.visible = s.n > 0; s.netz.count = s.n; if (s.neu) { s.netz.instanceMatrix.needsUpdate = true; s.neu = false; } }
+    }
+    lege(o) {
+      const spiegel = o.matrixWorld.determinant() < 0, name = o.geometry.id + '|' + o.material.id + '|' + o.renderOrder + (o.castShadow ? 's' : '') + (spiegel ? 'x' : '');
+      let s = this.stapel.get(name);
+      if (!s || s.n === s.platz) { // neu anlegen oder vergrößern
+        const platz = s ? s.platz * 2 : 4, netz = new T.InstancedMesh(o.geometry, o.material, platz);
+        netz.frustumCulled = false; netz.castShadow = o.castShadow; netz.receiveShadow = o.receiveShadow; netz.renderOrder = o.renderOrder; netz.matrixAutoUpdate = false;
+        if (spiegel) { netz.matrix.makeScale(-1, 1, 1); netz.matrixWorld.copy(netz.matrix); } // die Spiegelung liegt am Netz, sonst wären die Flächen verkehrt herum
+        if (s) { netz.instanceMatrix.array.set(s.netz.instanceMatrix.array); this.haufen.remove(s.netz); s.netz.dispose(); }
+        this.stapel.set(name, (s = { netz, platz, n: s ? s.n : 0, neu: true })); this.haufen.add(netz);
+      }
+      const ziel = s.netz.instanceMatrix.array, e = o.matrixWorld.elements, ab = s.n++ * 16;
+      for (let i = 0; i < 16; i++) { const w = Math.fround(spiegel && i % 4 === 0 ? -e[i] : e[i]); if (ziel[ab + i] !== w) { ziel[ab + i] = w; s.neu = true; } }
     }
     bewege(b) { if (ruhig()) { b.tu(1); b.ende?.(); this.male(true); return; } this.bewegungen.add(b); this.male(); }
 
@@ -194,6 +240,7 @@
     baue(s) {
       const t = (this.t = NH.topo(s.karte)), felder = s.karte.felder;
       this.karte = s.karte;
+      for (const s of this.stapel.values()) { this.haufen.remove(s.netz); s.netz.dispose(); } this.stapel.clear();
       if (this.insel) { this.szene.remove(this.insel); this.see?.userData.raeume(); }
       const insel = (this.insel = new T.Group());
       this.szene.add(insel);
@@ -212,7 +259,7 @@
       const klippen = this.streueStrand(land, s, t, insel, st);
       this.see = B.meer(land, this.mitte, this.halb, WASSER - 0.002, st.glanz, klippen); insel.add(this.see);
       let halme = 0;
-      const see = new T.Mesh(new T.CircleGeometry(30, 48), new T.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
+      const see = new T.Mesh(new T.CircleGeometry(Math.hypot(this.halb.x, this.halb.z) + 1.2, 32), new T.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
       see.rotation.x = -Math.PI / 2; see.position.set(this.mitte.x, WASSER, this.mitte.z); see.receiveShadow = true; see.renderOrder = -2; insel.add(see);
 
       for (const f of land) { const m = landfeld(felder[f.i].land, (f.i * 7 + 3) % 5 > 2, felder[f.i].land === 'halm' && halme++ % 2 === 0); m.position.set(f.x, 0, f.y); insel.add(m); this.landschaft.set(f.i, m); }
@@ -225,7 +272,7 @@
         for (const f of land) {
           const n = felder[f.i].zahl;
           if (!n) continue;
-          const g = modell('zahl-' + n, () => B.teile.zahl(n));
+          const g = new T.Group().add(modell('zahlfuss', () => B.teile.zahl(n)[0], null, true), modell('zahl-' + n, () => B.teile.zahl(n)[1]));
           g.scale.setScalar(1.16); g.position.set(f.x, H, f.y + 0.42); g.rotation.y = this.dreh;
           insel.add(g); this.zahlen.set(f.i, g);
           g.traverse((m) => { if (m.material?.map) { m.material.emissiveMap = m.material.map; m.material.emissive.set('#ffffff'); m.material.emissiveIntensity = 0; m.material.transparent = true; m.renderOrder = 5; /* Rauch zieht hinter der Zahl vorbei */ m.material.needsUpdate = true; this.scheiben.push(m.material); } });
@@ -234,7 +281,7 @@
       };
       document.fonts.load('700 40px Skranji', '0123456789:').then(zahlen, zahlen);
 
-      if (!this.nebelEl) { this.nebelEl = modell('nebel', () => B.teile.nebel()); this.nebelEl.scale.setScalar(1.15); this.szene.add(this.nebelEl); }
+      if (!this.nebelEl) { this.nebelEl = modell('nebel', () => B.teile.nebel(), null, true); this.nebelEl.scale.setScalar(1.15); this.szene.add(this.nebelEl); }
       this.nebelFeld = null; this.nebelEl.visible = true; this.ritt = null;
       for (const x of this.reiter || []) x.g.visible = false;
       const w = Math.hypot(this.halb.x, this.halb.z) + 1.2, so = this.sonne;
@@ -263,7 +310,7 @@
     }
 
     haefen(s, t, insel) {
-      const holz = [];
+      const holz = [], tafeln = {};
       for (const hf of s.karte.haefen || []) {
         const ka = t.kanten[hf.kante], mx = Math.sqrt(3) * (hf.feld[0] + hf.feld[1] / 2), mz = 1.5 * hf.feld[1];
         const l = Math.hypot(mx - ka.x, mz - ka.y) || 1, x = ka.x + ((mx - ka.x) / l) * 0.72, z = ka.y + ((mz - ka.y) / l) * 0.72;
@@ -274,14 +321,14 @@
         }
         holz.push(rohr(0.24, 0.28, 0.12, F.holz, { x, y: 0.04, z, n: 12 }));
         const g = new T.Group(), neig = new T.Group();
-        const rand = new T.Mesh(new T.CylinderGeometry(0.33, 0.33, 0.05, 32), new T.MeshStandardMaterial({ color: F.papier, roughness: 0.8 }));
-        const bild = new T.Mesh(new T.CircleGeometry(0.29, 32), flach('#ffffff', { map: schildBild(hf.art, () => this.male()) }));
+        const rand = new T.Mesh(schildForm.rand, schildForm.papier);
+        const bild = new T.Mesh(schildForm.bild, (tafeln[hf.art] ||= flach('#ffffff', { map: schildBild(hf.art, () => this.male()) })));
         bild.rotation.x = -Math.PI / 2; bild.position.y = 0.027; rand.castShadow = true;
-        neig.add(rand, bild); neig.position.y = 0.24; neig.rotation.x = 0.42; g.add(neig);
+        sammelbar(neig.add(rand, bild)); neig.position.y = 0.24; neig.rotation.x = 0.42; g.add(neig);
         g.position.set(x, 0, z); g.rotation.y = this.dreh;
         insel.add(g); this.schilder.push(g);
       }
-      if (holz.length) insel.add(verschmelze(gruppe(holz)));
+      if (holz.length) insel.add(verschmelze(gruppe(holz), null, true));
     }
 
     /** Fahrrinne rund um die Insel, mit Abstand zu Küste und Hafenschildern, dazu Schiff und Wal */
@@ -357,7 +404,7 @@
       // Kommt das Gerät dauerhaft nicht auf neun Bilder je Sekunde, bleibt das Meer still
       if (!this.bewegungen.size && !this.finger.size) this.schnitt = (this.schnitt ?? TAKT) * 0.97 + Math.min(seit, 1000) * 0.03;
       const grenze = this.grenze ?? (stufenName() === 'sparsam' ? 110 : 62);
-      if (this.schnitt > grenze) { // erst eine Stufe sparsamer zeichnen, zuletzt die Bewegung anhalten
+      if (this.schnitt > grenze + this.takt() - TAKT) { // erst eine Stufe sparsamer zeichnen, zuletzt die Bewegung anhalten
         this.schnitt = undefined;
         if (wunsch === 'auto' && stufenName() !== 'sparsam') { gebremst = stufenName() === 'fein' ? 'mittel' : 'sparsam'; setTimeout(() => this.neuBauen()); }
         else if (stufenName() === 'sparsam' || wunsch !== 'auto') { if (seit > 110) this.traege = true; }
@@ -484,7 +531,7 @@
     }
     tageszeit(uhr) {
       const n = nachtUm(uhr), alt = this.nacht;
-      this.see.material.uniforms.uhr.value = uhr;
+      this.see.material.uniforms.uhr.value = B.teile.wind.value = uhr;
       if (n > 0) { const l = this.schein, i = l.count - 1, p = this.schiff.position; if (i >= 0) { l.setMatrixAt(i, new T.Matrix4().makeScale(1.3, 1, 1.3).setPosition(p.x, WASSER + 0.02, p.z)); l.instanceMatrix.needsUpdate = true; } }
       if (alt != null && Math.abs(alt - n) < 0.003 && !(n !== alt && (n === 0 || n === 1))) return;
       if (alt === 0 && n > 0) melde('abend');
@@ -555,7 +602,7 @@
         if (!f || f.name !== name) {
           if (f) { this.insel.remove(f.netz); f.netz.material.map.dispose(); f.netz.material.dispose(); }
           const bild = new T.CanvasTexture(this.wappenVon(s, p) || this.mannschaftsTuch(s.spieler[p].crew)); bild.encoding = T.sRGBEncoding;
-          const netz = new T.InstancedMesh(this.tuch, new T.MeshStandardMaterial({ map: bild, side: T.DoubleSide, roughness: 0.9 }), 12); netz.frustumCulled = false; netz.castShadow = true;
+          const netz = new T.InstancedMesh(this.tuch, new T.MeshLambertMaterial({ map: bild, side: T.DoubleSide }), 12); netz.frustumCulled = false; netz.castShadow = true;
           f = { name, netz }; this.fahnen.set(p, f); this.insel.add(netz);
         }
         f.netz.count = Math.min(12, liste.length); liste.slice(0, 12).forEach((m, i) => f.netz.setMatrixAt(i, m)); f.netz.instanceMatrix.needsUpdate = true;
@@ -708,8 +755,8 @@
     neuBauen() { const s = this.stand; if (!s) return; const m = this.meer?.uhr || 0, w = this.wahl; this.karte = null; this.zeige(s); this.meer.uhr = m; this.nacht = null; this.waehle(w); this.male(true); }
     /** Lagerplatz der Raubritter: in der Wüste vor dem Gerippe, sonst hinter der Zahl */
     lager(i) { const f = this.t.felder[i]; return new T.Vector3(f.x, H, f.y + (this.karte.felder[i].land === 'geysir' ? 0.3 : -0.26)); }
-    anKante(o, crew) { const k = this.t.kanten[o], m = modell('steg-' + crew, () => B.teile.steg(crew)); m.position.set(k.x, H - 0.03, k.y); m.rotation.y = (-k.winkel * Math.PI) / 180; m.scale.set(1.08, 1.15, 1.2); return m; }
-    anEcke(o, art, crew) { const e = this.t.ecken[o], m = modell(art + '-' + crew, () => B.teile[art](crew)); m.position.set(e.x, H - 0.03, e.y); m.scale.setScalar(art === 'turm' ? 1.12 : 1.22); return m; }
+    anKante(o, crew) { const k = this.t.kanten[o], m = modell('steg-' + crew, () => B.teile.steg(crew), null, true); m.position.set(k.x, H - 0.03, k.y); m.rotation.y = (-k.winkel * Math.PI) / 180; m.scale.set(1.08, 1.15, 1.2); return m; }
+    anEcke(o, art, crew) { const e = this.t.ecken[o], m = modell(art + '-' + crew, () => B.teile[art](crew), null, true); m.position.set(e.x, H - 0.03, e.y); m.scale.setScalar(art === 'turm' ? 1.12 : 1.22); return m; }
     falle(el) { const y = el.position.y; this.bewege({ dauer: 420, schatten: true, tu: (u) => { el.position.y = y + (1 - u) * (1 - u) * 1.3 - Math.sin(u * Math.PI) * 0.03; } }); }
 
     /** Felder aufleuchten lassen, wenn ihre Zahl gewürfelt wurde */
@@ -756,7 +803,7 @@
       if (ort != null && w) {
         const g = this.lGeist, o = t[w.art === 'feld' ? 'felder' : w.art === 'ecke' ? 'ecken' : 'kanten'][ort];
         if (w.art === 'feld') {
-          const n = modell('nebel', () => B.teile.nebel()); n.scale.setScalar(1.15); n.position.copy(this.lager(ort));
+          const n = modell('nebel', () => B.teile.nebel(), null, true); n.scale.setScalar(1.15); n.position.copy(this.lager(ort));
           g.add(this.marke(new T.RingGeometry(0.78, 0.95, 6, 1, Math.PI / 2), F.rot, o.x, o.y, 14), n);
         } else g.add(this.marke(new T.CircleGeometry(0.44, 32), F.papier, o.x, o.y, 14, 0, 0.6), this.marke(new T.RingGeometry(0.4, 0.46, 32), F.papier, o.x, o.y, 15), w.art === 'kante' ? this.anKante(ort, w.crew) : this.anEcke(ort, w.was, w.crew));
         // Vorschau liegt über den Markierungen
@@ -776,13 +823,15 @@
     }
     /** Abstand und Blickpunkt so wählen, dass die ganze Insel samt Häfen passt */
     passeAn() {
-      const b = this.el.clientWidth, ho = this.el.clientHeight;
+      const b = this.el.clientWidth, ganz = this.el.clientHeight;
       if (!b && this.kasten) this.kasten.style.backgroundColor = ''; // vom flachen Brett abgelöst
-      if (!r3 || !b || !ho || !this.t) return;
+      if (!r3 || !b || !ganz || !this.t) return;
+      // Das Meer reicht bis zum unteren Rand, die Insel bleibt über dem Platz für die Hinweise
+      const fuss = Math.min(ganz / 4, parseFloat(getComputedStyle(this.el).getPropertyValue('--fuss')) || 0), ho = ganz - fuss;
       if (this.kasten) { this.nacht = null; this.tageszeit(this.meer.uhr); }
       this.breite = b; this.hoehe = ho;
-      r3.setPixelRatio(Math.min(G3().dichte, devicePixelRatio || 1)); r3.setSize(b, ho, false);
-      this.kam.aspect = b / ho;
+      r3.setPixelRatio(Math.min(G3().dichte, devicePixelRatio || 1, Math.max(0.75, Math.sqrt(G3().punkte / (b * ganz))))); r3.setSize(b, ganz, false);
+      this.kam.clearViewOffset(); this.kam.aspect = b / ho;
       const neig = b < ho ? 0.42 : NEIGUNG; // im Hochformat steiler von oben, das füllt die Höhe besser
       if (this.kipp === this.neigung) this.kipp = neig;
       this.neigung = neig;
@@ -801,6 +850,7 @@
         this.weit *= Math.max((r - l) / 1.93, (o - u) / 1.93);
       }
       [this.dreh, this.kipp, this.k, this.schub] = merke;
+      this.kam.setViewOffset(b, ho, 0, 0, b, ganz); // unten kommt nur Bild dazu, am Ausschnitt darüber ändert sich nichts
       this.stelle(); this.male(true);
     }
     ansicht({ dreh = this.dreh, kipp = this.kipp, k = this.k, x = this.schub.x, z = this.schub.z }) {

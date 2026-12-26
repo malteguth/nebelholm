@@ -29,43 +29,82 @@
   const quader = (b, h, t, f, o) => teil(new T.BoxGeometry(b, h, t), f, o);
   const rohr = (r1, r2, h, f, o = {}) => teil(new T.CylinderGeometry(r1, r2, h, o.n || 10), f, o);
   const kegel = (r, h, f, o = {}) => teil(new T.ConeGeometry(r, h, o.n || 8), f, o);
-  const kugel = (r, f, o = {}) => teil(new T.SphereGeometry(r, o.n || 18, Math.round((o.n || 18) * 0.7)), f, { weich: true, ...o });
+  const kugel = (r, f, o = {}) => ((n) => teil(new T.SphereGeometry(r, n, Math.round(n * 0.65)), f, { weich: true, ...o }))(Math.min(o.n || 18, r < 0.012 ? 5 : r < 0.025 ? 7 : r < 0.095 ? 9 : r < 0.16 ? 12 : 99));
   const brocken = (r, f, o = {}) => teil(new T.IcosahedronGeometry(r, 0), f, o);
   const ring = (r, d, f, o = {}) => teil(new T.TorusGeometry(r, d, 6, o.n || 28), f, { rx: Math.PI / 2, ...o });
   const formen = (punkte, tiefe, f, o) => { const s = new T.Shape(punkte.map(([x, y]) => new T.Vector2(x, y))); const g = new T.ExtrudeGeometry(s, { depth: tiefe, bevelEnabled: false }); g.translate(0, 0, -tiefe / 2); return teil(g, f, o); };
 
   const weich01 = (v) => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
   /** alle Teile zu höchstens zwei Netzen verschmelzen: matt und leuchtend */
-  /** warmer Lichtsaum an den Kanten, damit sich die Formen vom Grund lösen */
-  const saum = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <output_fragment>', 'float kante = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); outgoingLight += (diffuseColor.rgb * .55 + .05) * kante * clamp(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.6)), 0., 1.);\n#include <output_fragment>'); }; m.customProgramCacheKey = () => 'saum'; return m; };
-  const matt = saum(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 }));
-  const hell = new T.MeshBasicMaterial({ vertexColors: true });
-  /** fuss: Höhe des Bodens. Nah am Boden werden aufragende Teile dunkler, wie in Ecken, in die kaum Licht fällt */
-  const verschmelze = (g, fuss = null) => {
-    const wuerfle = zufall(7);
+  /** Uhr für den Wind, gemeinsam für alle Stoffe */
+  const wind = { value: 0 };
+  /** Warmer Lichtsaum an den Kanten, Wind für alles mit zusatz.y und eigenes Leuchten für zusatz.x */
+  const saum = (m) => {
+    m.onBeforeCompile = (s) => {
+      s.uniforms.wind = wind;
+      s.vertexShader = 'attribute vec2 zusatz; varying float glut; uniform float wind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        glut = zusatz.x;
+        if (zusatz.y > 0.) {
+          vec4 ort = vec4(position, 1.);
+          #ifdef USE_INSTANCING
+          ort = instanceMatrix * ort;
+          #endif
+          ort = modelMatrix * ort;
+          transformed.x += zusatz.y * (.35 + sin(wind * 1.4 + ort.x * 1.5 + ort.z * .9) + .4 * sin(wind * 3.1 + ort.x * 5. + ort.z * 3.));
+          transformed.z += zusatz.y * .5 * sin(wind * 1.1 + ort.z * 1.7 + ort.x * .6);
+        }`);
+      s.fragmentShader = 'varying float glut;\n' + s.fragmentShader.replace('#include <output_fragment>', `float kante = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+        outgoingLight += (diffuseColor.rgb * .55 + .05) * kante * clamp(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.6)), 0., 1.);
+        outgoingLight = mix(outgoingLight, diffuseColor.rgb, glut);
+        #include <output_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'saum'; return m;
+  };
+  const matt = saum(new T.MeshLambertMaterial({ vertexColors: true }));
+  /** Alle Teile eines Modells zu einem Netz verschmelzen.
+      fuss: Höhe des Bodens. Nah am Boden werden aufragende Teile dunkler, wie in Ecken, in die kaum Licht fällt.
+      steht: Das Modell kippt nie, also fallen alle Flächen weg, die nach unten zeigen. */
+  const verschmelze = (g, fuss = null, steht = fuss != null) => {
+    const wuerfle = zufall(7), liste = [], rest = [], a = new T.Vector3(), b = new T.Vector3(), d = new T.Vector3(), f = new T.Color(), grund = new T.Color();
     g.updateMatrixWorld(true);
-    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), fach = [[], []], rest = [];
-    g.traverse((m) => {
-      if (!m.isMesh) return;
-      if (!m.userData.farbe) return rest.push(m);
-      let q = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), p = [], no = [], c = [], z = [];
+    g.traverse((m) => { if (m.isMesh) (m.userData.farbe ? liste : rest).push(m); });
+    for (const m of liste) {
+      const { farbe, weich, leuchtet, biegt = 0, krone, auslauf, halm } = m.userData;
+      const q = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       q.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld));
-      if (!m.userData.weich) q.computeVertexNormals();
-      fach[m.userData.leuchtet ? 1 : 0].push([q, new T.Color(m.userData.farbe)]);
-    });
+      if (!weich) q.computeVertexNormals();
+      q.computeBoundingBox();
+      const { min, max } = q.boundingBox, o = q.attributes.position, n = q.attributes.normal, boden = fuss ?? 0;
+      const dunkel = fuss != null && !leuchtet && !auslauf && max.y - min.y > 0.03 && max.y > fuss + 0.03, hell = dunkel ? 0.95 + wuerfle() * 0.1 : 1;
+      f.set(farbe); if (auslauf) grund.set(auslauf);
+      for (let i = 0; i < o.count; i += 3) {
+        a.fromBufferAttribute(o, i); b.fromBufferAttribute(o, i + 1).sub(a); d.fromBufferAttribute(o, i + 2).sub(a); b.cross(d);
+        const flaeche = b.length();
+        if (flaeche < 1e-9 || (steht && b.y / flaeche < -0.8)) continue; // entartet oder nie zu sehen
+        for (let k = i; k < i + 3; k++) {
+          const y = o.getY(k), hoch = Math.max(0, y - boden);
+          let s = dunkel ? hell * (0.6 + 0.4 * weich01(hoch / 0.17)) : 1, u = 1;
+          if (krone && fuss != null) s = 0.62 + 0.62 * weich01(hoch / krone); // unten im eigenen Schatten, oben im Licht
+          if (auslauf) u = weich01(((y - min.y) / (max.y - min.y)) * 1.25);
+          p.push(o.getX(k), y, o.getZ(k)); halm ? no.push(n.getX(k) * 0.35, 0.93, n.getZ(k) * 0.35) : no.push(n.getX(k), n.getY(k), n.getZ(k)); // Halme fangen das Licht von oben
+          z.push(leuchtet ? 1 : 0, biegt * hoch ** 1.4);
+          c.push((grund.r + (f.r - grund.r) * u) * s, (grund.g + (f.g - grund.g) * u) * s, (grund.b + (f.b - grund.b) * u) * s);
+        }
+      }
+      q.dispose();
+    }
     const aus = new T.Group();
-    fach.forEach((liste, i) => {
-      if (!liste.length) return;
-      const n = liste.reduce((a, [q]) => a + q.attributes.position.count, 0), p = new Float32Array(n * 3), no = new Float32Array(n * 3), c = new Float32Array(n * 3);
-      let o = 0;
-      for (const [q, f] of liste) { q.computeBoundingBox(); const schatten = fuss != null && !i && q.boundingBox.max.y - q.boundingBox.min.y > 0.03 && q.boundingBox.max.y > fuss + 0.03, hell1 = 0.95 + wuerfle() * 0.1; p.set(q.attributes.position.array, o * 3); no.set(q.attributes.normal.array, o * 3); for (let k = 0; k < q.attributes.position.count; k++) { const s = schatten ? hell1 * (0.6 + 0.4 * weich01((q.attributes.position.getY(k) - fuss) / 0.17)) : 1; c.set([f.r * s, f.g * s, f.b * s], (o + k) * 3); } o += q.attributes.position.count; }
+    if (p.length) {
       const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('normal', new T.BufferAttribute(no, 3)); geo.setAttribute('color', new T.BufferAttribute(c, 3));
-      const m = new T.Mesh(geo, i ? hell : matt); m.castShadow = !i; m.receiveShadow = !i; aus.add(m);
-    });
+      for (const [name, werte, n] of [['position', p, 3], ['normal', no, 3], ['color', c, 3], ['zusatz', z, 2]]) geo.setAttribute(name, new T.Float32BufferAttribute(werte, n));
+      const m = new T.Mesh(geo, matt); m.castShadow = m.receiveShadow = true; aus.add(m);
+    }
     for (const m of rest) { const k = m.clone(); k.matrix.multiplyMatrices(inv, m.matrixWorld); k.matrix.decompose(k.position, k.quaternion, k.scale); aus.add(k); }
     return aus;
   };
+  /** Eigenschaften an alle Teile hängen: biegt (Wind), krone (Höhe des Baums), auslauf (Bodenfarbe), halm (Licht von oben) */
+  const mit = (kinder, mehr) => { [kinder].flat(5).forEach((k) => k?.traverse((m) => { if (m.isMesh) Object.assign(m.userData, mehr); })); return kinder; };
 
   /* ---------- Spielfiguren ---------- */
   const steg = (crew = 'krabbe') => {
@@ -198,7 +237,7 @@
   const radachse = () => [-1, 1].flatMap((v) => [teil(new T.TorusGeometry(0.048, 0.008, 5, 14), F.holzTief, { x: v * 0.082, ry: Math.PI / 2 }), ...[0, 1, 2].map((i) => quader(0.008, 0.09, 0.009, F.holzHell, { x: v * 0.082, rx: i * 1.047 }))]);
   /** Kleinzeug am Strand */
   const strandgut = {
-    halme: () => { const r = zufall(9), k = []; for (let i = 0; i < 9; i++) k.push(kegel(0.009, 0.1 + r() * 0.06, i % 3 ? '#8fae5c' : '#b9c06a', { x: (r() - 0.5) * 0.09, y: 0.05, z: (r() - 0.5) * 0.09, rz: (r() - 0.5) * 0.8, rx: (r() - 0.5) * 0.8, n: 4 })); return k; },
+    halme: () => { const r = zufall(9), k = []; for (let i = 0; i < 9; i++) k.push(kegel(0.009, 0.1 + r() * 0.06, i % 3 ? '#8fae5c' : '#b9c06a', { x: (r() - 0.5) * 0.09, y: 0.05, z: (r() - 0.5) * 0.09, rz: (r() - 0.5) * 0.8, rx: (r() - 0.5) * 0.8, n: 3 })); return mit(k, { biegt: 0.35, halm: true }); },
     steine: () => [brocken(0.06, '#9aa39a', { y: 0.02 }), brocken(0.04, '#b7bdb0', { x: 0.075, y: 0.012, z: 0.03, ry: 1 }), brocken(0.028, '#848f8a', { x: 0.02, y: 0.01, z: 0.075 })],
     muschel: () => [kugel(0.02, F.rosa, { y: 0.008, s: [1, 0.5, 0.8], n: 7 }), kugel(0.014, F.papier, { x: 0.05, y: 0.006, z: 0.03, s: [1, 0.5, 1], n: 7 })],
     treibholz: () => [rohr(0.014, 0.02, 0.24, '#b79a78', { y: 0.016, rz: 1.57, ry: 0.4, n: 6 }), rohr(0.008, 0.011, 0.1, '#b79a78', { x: 0.04, y: 0.03, z: 0.03, rz: 0.9, n: 5 })],
@@ -285,8 +324,8 @@
     for (const v of [-1, 1]) k.push(kugel(0.11, f, { x: 0.7, y: 0.4, z: v * 0.1, s: [0.72, 0.2, 1.1], ry: v * 0.5, rz: 0.4 }), kugel(0.1, '#1c4a5c', { x: -0.12, y: 0.09, z: v * 0.28, s: [0.9, 0.2, 1.1], ry: v * 0.7, rx: v * 0.4 }), kugel(0.02, F.tinte, { x: -0.33, y: 0.2, z: v * 0.2, n: 10 }), kugel(0.007, F.papier, { x: -0.342, y: 0.208, z: v * 0.215, n: 6 }));
     return k;
   };
-  const kiefer = (h, r, n = 5) => { const k = [rohr(h * 0.04, h * 0.055, h * 0.24, F.holzTief, { y: h * 0.12, n: 7 })]; const ton = ['#2f8453', '#277347', '#3b8f58'][Math.floor(r() * 3)]; for (let i = 0; i < n; i++) { const t = i / n, a = r() * 3; k.push(kegel(h * 0.29 * (1 - t * 0.72), h * 0.32, i % 2 ? ton : F.gruenTief, { y: h * (0.3 + t * 0.64), n: 9, ry: a, rx: (r() - 0.5) * 0.08 }), kegel(h * 0.2 * (1 - t * 0.72), h * 0.16, '#5aa765', { y: h * (0.375 + t * 0.64), n: 9, ry: a + 0.3 })); } return k; };
-  const laubbaum = (h, r) => { const f = ['#6fae4c', '#86bb52', '#5c9d49'][Math.floor(r() * 3)], k = [rohr(h * 0.05, h * 0.075, h * 0.5, F.holzTief, { y: h * 0.25, n: 7 })]; for (const [x, y, z, q] of [[0, 0.72, 0, 0.27], [0.17, 0.6, 0.07, 0.2], [-0.17, 0.62, 0.05, 0.2], [0.02, 0.6, -0.16, 0.2], [0.03, 0.56, 0.17, 0.17]]) k.push(brocken(h * q, f, { x: x * h, y: y * h, z: z * h, ry: r() * 3, rx: r() * 3 })); return k; };
+  const kiefer = (h, r, n = 5) => mit((() => { const k = [rohr(h * 0.04, h * 0.055, h * 0.24, F.holzTief, { y: h * 0.12, n: 7 })]; const ton = ['#2f8453', '#277347', '#3b8f58'][Math.floor(r() * 3)]; for (let i = 0; i < n; i++) { const t = i / n, a = r() * 3; k.push(kegel(h * 0.29 * (1 - t * 0.72), h * 0.32, i % 2 ? ton : F.gruenTief, { y: h * (0.3 + t * 0.64), n: 9, ry: a, rx: (r() - 0.5) * 0.08 }), kegel(h * 0.2 * (1 - t * 0.72), h * 0.16, '#5aa765', { y: h * (0.375 + t * 0.64), n: 9, ry: a + 0.3 })); } return k; })(), { biegt: 0.05, krone: h });
+  const laubbaum = (h, r) => mit((() => { const f = ['#6fae4c', '#86bb52', '#5c9d49'][Math.floor(r() * 3)], k = [rohr(h * 0.05, h * 0.075, h * 0.5, F.holzTief, { y: h * 0.25, n: 7 })]; for (const [x, y, z, q] of [[0, 0.72, 0, 0.27], [0.17, 0.6, 0.07, 0.2], [-0.17, 0.62, 0.05, 0.2], [0.02, 0.6, -0.16, 0.2], [0.03, 0.56, 0.17, 0.17]]) k.push(brocken(h * q, f, { x: x * h, y: y * h, z: z * h, ry: r() * 3, rx: r() * 3 })); return k; })(), { biegt: 0.04, krone: h });
   const pilz = (s = 1) => [rohr(0.01 * s, 0.013 * s, 0.045 * s, F.papier, { y: 0.022 * s, n: 6 }), teil(new T.SphereGeometry(0.03 * s, 9, 5, 0, 6.2832, 0, 1.5708), F.rot, { y: 0.036 * s })];
   /** Schaf, Blick nach vorn (+z) */
   const schaf = (grast = false) => [...schafLeib(), gruppe(schafKopf(), grast ? { y: 0.1, z: 0.25, rx: 0.8 } : { y: 0.31, z: 0.21, rx: 0.15 })];
@@ -309,33 +348,47 @@
   const H = 0.16;
   const platte = (r, h, f, y) => teil(new T.CylinderGeometry(r, r * 1.012, h, 6), f, { y });
   const boden = (f, seite) => [platte(0.955, H * 0.62, seite, H * 0.31), platte(0.955, H * 0.38, f, H * 0.81)];
-  const huegel = (x, z, r, h, f, n = 9) => teil(new T.SphereGeometry(r, n, 5, 0, 6.2832, 0, 1.5708), f, { x, y: H - 0.004, z, s: [1, h / r, 1] });
+  /** Hügel, der weich in die Farbe des Bodens ausläuft */
+  const huegel = (x, z, r, h, f, auslauf) => mit(teil(new T.SphereGeometry(r, 16, 5, 0, 6.2832, 0, 1.5708), f, { x, y: H - 0.004, z, s: [1, h / r, 1], weich: true }), { auslauf });
   /** Standplätze der Schafe auf der Wiese */
   const HERDE = [{ x: -0.38, y: H + 0.08, z: -0.38, s: 0.9, ry: 0.5, grast: false }, { x: 0.08, y: H, z: -0.22, s: 0.75, ry: -0.5, grast: true }, { x: -0.46, y: H + 0.03, z: 0.3, s: 0.62, ry: 2.6, grast: true }];
+  /** Lauf des Baches über die Wiese: x, z und halbe Breite */
+  const PRIEL = [[0.3, -0.72, 0.13], [0.36, -0.56, 0.14], [0.47, -0.42, 0.15], [0.52, -0.26, 0.15], [0.47, -0.1, 0.15], [0.5, 0.06, 0.15], [0.6, 0.2, 0.14], [0.7, 0.32, 0.11]];
+  /** brett: Fassung für das Spielbrett, dort liefert das Bodenbild den Rest. 'grob' spart Halme */
   const land = {
-    hain: () => { const r = zufall(12), k = boden(F.gruen, F.torf); k.push(huegel(-0.4, -0.3, 0.42, 0.07, F.gruenHell), huegel(0.38, -0.12, 0.4, 0.06, F.gruenHell)); for (const [x, z, h, laub] of [[-0.46, -0.36, 0.62], [-0.18, -0.6, 0.5], [0.1, -0.42, 0.72], [0.42, -0.42, 0.5, 1], [0.62, 0.02, 0.46], [-0.68, -0.04, 0.5], [-0.3, -0.12, 0.42, 1], [0.32, -0.08, 0.46], [-0.74, 0.24, 0.32], [0.6, 0.36, 0.36, 1], [-0.12, -0.28, 0.5], [0.66, -0.24, 0.36], [0.22, -0.7, 0.36]]) k.push(gruppe((laub ? laubbaum : kiefer)(h, r), { x, y: H, z, rz: (r() - 0.5) * 0.06 }));
+    hain: () => { const r = zufall(12), k = boden(F.gruen, F.torf); k.push(huegel(-0.4, -0.3, 0.42, 0.07, F.gruenHell, F.gruen), huegel(0.38, -0.12, 0.4, 0.06, F.gruenHell, F.gruen)); for (const [x, z, h, laub] of [[-0.46, -0.36, 0.62], [-0.18, -0.6, 0.5], [0.1, -0.42, 0.72], [0.42, -0.42, 0.5, 1], [0.62, 0.02, 0.46], [-0.68, -0.04, 0.5], [-0.3, -0.12, 0.42, 1], [0.32, -0.08, 0.46], [-0.74, 0.24, 0.32], [0.6, 0.36, 0.36, 1], [-0.12, -0.28, 0.5], [0.66, -0.24, 0.36], [0.22, -0.7, 0.36]]) k.push(gruppe((laub ? laubbaum : kiefer)(h, r), { x, y: H, z, rz: (r() - 0.5) * 0.06 }));
       for (const [x, z, s] of [[-0.3, 0.2, 1], [-0.34, 0.24, 0.7], [0.44, 0.52, 0.9]]) k.push(gruppe(pilz(s), { x, y: H, z }));
-      for (let i = 0; i < 22; i++) { const a = r() * 6.28, d = 0.35 + r() * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.hypot(x, z - 0.42) < 0.3) continue; for (const v of [-1, 0, 1]) k.push(kegel(0.012, 0.06, '#5fae5c', { x: x + v * 0.014, y: H + 0.026, z, rz: -v * 0.45, n: 4 })); }
+      for (let i = 0; i < 22; i++) { const a = r() * 6.28, d = 0.35 + r() * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.hypot(x, z - 0.42) < 0.3) continue; for (const v of [-1, 0, 1]) k.push(mit(kegel(0.013, 0.075, '#7cc276', { x: x + v * 0.014, y: H + 0.03, z, rz: -v * 0.4, n: 3 }), { biegt: 0.5, halm: true })); }
       k.push(rohr(0.055, 0.065, 0.06, F.holz, { x: -0.36, y: H + 0.03, z: 0.7, n: 10 }), rohr(0.047, 0.047, 0.006, F.holzHell, { x: -0.36, y: H + 0.062, z: 0.7, n: 10 }), rohr(0.007, 0.007, 0.15, F.holzHell, { x: -0.32, y: H + 0.12, z: 0.7, rz: -0.7, n: 6 }), quader(0.045, 0.035, 0.012, F.dunkelgrau, { x: -0.365, y: H + 0.075, z: 0.7, rz: -0.7 }));
       for (const [i, [x, z]] of [[-0.52, 0.5], [-0.42, 0.52], [-0.47, 0.5]].entries()) k.push(rohr(0.045, 0.045, 0.24, F.holz, { x, y: H + (i === 2 ? 0.125 : 0.045), z, rx: Math.PI / 2, ry: 0.4, n: 10 }), rohr(0.036, 0.036, 0.25, F.holzHell, { x, y: H + (i === 2 ? 0.125 : 0.045), z, rx: Math.PI / 2, ry: 0.4, n: 10 })); return k; },
-    grube: () => { const r = zufall(8), k = boden(F.moor, F.torf); k.push(huegel(-0.34, -0.5, 0.4, 0.1, F.heide), huegel(0.34, -0.54, 0.34, 0.08, '#a9709a')); for (let i = 0; i < 16; i++) k.push(brocken(0.028 + r() * 0.018, r() > 0.5 ? '#d48fb4' : F.heide, { x: -0.62 + r() * 1.24, y: H + 0.07 * r() + 0.02, z: -0.72 + r() * 0.34 })); k.push(teil(new T.CylinderGeometry(0.2, 0.2, 0.012, 14), '#f6d3a6', { x: 0.5, y: H + 0.002, z: 0.1, s: [1, 1, 0.62] }), teil(new T.CylinderGeometry(0.15, 0.15, 0.012, 14), '#f6d3a6', { x: -0.52, y: H + 0.002, z: 0.46, s: [1.1, 1, 0.6] })); const st = [[0, 0, 3], [1, 0.08, 2], [2, 0.16, 1]]; for (const [e, , n] of st) for (let i = 0; i < n; i++) for (const z of e < 2 ? [-0.055, 0.055] : [0]) k.push(quader(0.17, 0.075, 0.1, (i + e) % 2 ? F.torfHell : '#b9764d', { x: -0.34 + (i - (n - 1) / 2) * 0.18, y: H + 0.04 + e * 0.078, z: -0.12 + z, ry: (r() - 0.5) * 0.1 })); k.push(gruppe([teil(new T.SphereGeometry(0.17, 12, 7, 0, 6.2832, 0, 1.5708), '#b9683f', { s: [1, 1.05, 1] }), rohr(0.045, 0.06, 0.12, '#8c4c2e', { y: 0.21, n: 9 }), rohr(0.052, 0.052, 0.02, F.torf, { y: 0.27, n: 9 }), quader(0.11, 0.1, 0.06, '#8c4c2e', { y: 0.05, z: 0.15 }), quader(0.065, 0.07, 0.064, F.licht, { y: 0.04, z: 0.151, leuchtet: true }), ...[0, 1, 2, 3, 4].map((i) => quader(0.05, 0.03, 0.015, '#d08a5c', { x: Math.sin(i * 1.3 - 2.4) * 0.166, y: 0.06 + (i % 2) * 0.05, z: Math.cos(i * 1.3 - 2.4) * 0.166, ry: i * 1.3 - 2.4 }))], { x: 0.36, y: H, z: -0.28, ry: -0.25 }));
+    grube: () => { const r = zufall(8), k = boden(F.moor, F.torf); k.push(huegel(-0.34, -0.5, 0.4, 0.1, F.heide, F.moor), huegel(0.34, -0.54, 0.34, 0.08, '#a9709a', F.moor)); for (let i = 0; i < 16; i++) k.push(brocken(0.028 + r() * 0.018, r() > 0.5 ? '#d48fb4' : F.heide, { x: -0.62 + r() * 1.24, y: H + 0.07 * r() + 0.02, z: -0.72 + r() * 0.34 })); k.push(teil(new T.CylinderGeometry(0.2, 0.2, 0.012, 14), '#f6d3a6', { x: 0.5, y: H + 0.002, z: 0.1, s: [1, 1, 0.62] }), teil(new T.CylinderGeometry(0.15, 0.15, 0.012, 14), '#f6d3a6', { x: -0.52, y: H + 0.002, z: 0.46, s: [1.1, 1, 0.6] })); const st = [[0, 0, 3], [1, 0.08, 2], [2, 0.16, 1]]; for (const [e, , n] of st) for (let i = 0; i < n; i++) for (const z of e < 2 ? [-0.055, 0.055] : [0]) k.push(quader(0.17, 0.075, 0.1, (i + e) % 2 ? F.torfHell : '#b9764d', { x: -0.34 + (i - (n - 1) / 2) * 0.18, y: H + 0.04 + e * 0.078, z: -0.12 + z, ry: (r() - 0.5) * 0.1 })); k.push(gruppe([teil(new T.SphereGeometry(0.17, 12, 7, 0, 6.2832, 0, 1.5708), '#b9683f', { s: [1, 1.05, 1] }), rohr(0.045, 0.06, 0.12, '#8c4c2e', { y: 0.21, n: 9 }), rohr(0.052, 0.052, 0.02, F.torf, { y: 0.27, n: 9 }), quader(0.11, 0.1, 0.06, '#8c4c2e', { y: 0.05, z: 0.15 }), quader(0.065, 0.07, 0.064, F.licht, { y: 0.04, z: 0.151, leuchtet: true }), ...[0, 1, 2, 3, 4].map((i) => quader(0.05, 0.03, 0.015, '#d08a5c', { x: Math.sin(i * 1.3 - 2.4) * 0.166, y: 0.06 + (i % 2) * 0.05, z: Math.cos(i * 1.3 - 2.4) * 0.166, ry: i * 1.3 - 2.4 }))], { x: 0.36, y: H, z: -0.28, ry: -0.25 }));
       for (const [q, h, f] of [[0.25, 0.002, '#8c4c2e'], [0.19, 0.004, '#7a3f26'], [0.12, 0.006, '#5f301d']]) k.push(teil(new T.CylinderGeometry(q, q, 0.012, 11), f, { x: -0.5, y: H + h, z: 0.2, s: [1, 1, 0.7] }));
       k.push(gruppe(krug(), { x: 0.62, y: H, z: 0.4 }), gruppe(krug(), { x: 0.44, y: H, z: 0.52, s: 0.7 }), gruppe(krug(), { x: -0.7, y: H, z: -0.12, s: 0.8 })); k.push(gruppe([rohr(0.012, 0.012, 0.3, F.rot, { y: 0.25, n: 7 }), quader(0.09, 0.018, 0.02, F.rot, { y: 0.4 }), quader(0.085, 0.13, 0.014, F.grau, { y: 0.06 })], { x: 0.1, y: H, z: -0.02, rz: -0.2, ry: 0.4 })); return k; },
-    wiese: (ohneSchafe = false) => {
+    wiese: (brett = false) => {
       const r = zufall(21), k = boden('#74c39c', '#4f9f80');
       for (const [x, z, ry, n] of [[-0.18, 0.02, 0.35, 3], [0.2, -0.6, -0.25, 2]]) { const z0 = []; for (let i = 0; i <= n; i++) z0.push(quader(0.018, 0.12, 0.018, F.holz, { x: i * 0.15, y: 0.055, rz: (r() - 0.5) * 0.12 })); for (const y of [0.05, 0.09]) z0.push(quader(n * 0.15 + 0.04, 0.014, 0.01, F.holzHell, { x: n * 0.075, y, z: 0.01 })); k.push(gruppe(z0, { x: x - n * 0.075, y: H, z, ry })); }
-      k.push(huegel(-0.42, -0.42, 0.4, 0.09, '#93d3a2', 16), huegel(-0.5, 0.36, 0.34, 0.05, '#93d3a2', 16));
+      k.push(huegel(-0.42, -0.42, 0.4, 0.09, '#a3dca6', '#74c39c'), huegel(-0.5, 0.36, 0.34, 0.05, '#a3dca6', '#74c39c'));
       // Priel, der sich durch die Wiese schlängelt
-      const eck = [[0.3, -0.72, 0.13], [0.36, -0.56, 0.14], [0.47, -0.42, 0.15], [0.52, -0.26, 0.15], [0.47, -0.1, 0.15], [0.5, 0.06, 0.15], [0.6, 0.2, 0.14], [0.7, 0.32, 0.11]];
-      const lauf = eck.slice(1).flatMap((b, i) => [0, 0.2, 0.4, 0.6, 0.8].map((u) => eck[i].map((v, j) => v + (b[j] - v) * u)));
-      for (const [x, z, q] of lauf) k.push(teil(new T.CylinderGeometry(q + 0.045, q + 0.045, 0.012, 16), F.sand, { x, y: H + 0.001, z }), teil(new T.CylinderGeometry(q, q, 0.012, 16), F.wasser, { x, y: H + 0.007, z }), teil(new T.CylinderGeometry(q * 0.4, q * 0.4, 0.012, 14), F.wasserHell, { x, y: H + 0.01, z }));
-      if (!ohneSchafe) for (const { grast, ...o } of HERDE) k.push(gruppe(schaf(grast), o));
-      for (let i = 0; i < 26; i++) { const x = -0.75 + r() * 1.5, z = -0.7 + r() * 1.4; if (Math.abs(x) * 0.58 + Math.abs(z) > 0.86 || Math.hypot(x, z - 0.42) < 0.3 || lauf.some(([a, b, q]) => Math.hypot(x - a, z - b) < q + 0.08)) continue; k.push(kegel(0.018, 0.09, '#2f8f7c', { x, y: H + 0.045, z, n: 4 })); if (i % 2 === 0) k.push(kugel(0.02, [F.rosa, F.papier, F.goldHell][i % 3], { x: x + 0.03, y: H + 0.07, z, n: 8 })); }
+      const lauf = PRIEL.slice(1).flatMap((b, i) => [0, 0.2, 0.4, 0.6, 0.8].map((u) => PRIEL[i].map((v, j) => v + (b[j] - v) * u)));
+      if (!brett) for (const [x, z, q] of lauf) k.push(teil(new T.CylinderGeometry(q + 0.045, q + 0.045, 0.012, 16), F.sand, { x, y: H + 0.001, z }), teil(new T.CylinderGeometry(q, q, 0.012, 16), F.wasser, { x, y: H + 0.007, z }), teil(new T.CylinderGeometry(q * 0.4, q * 0.4, 0.012, 14), F.wasserHell, { x, y: H + 0.01, z }));
+      if (!brett) for (const { grast, ...o } of HERDE) k.push(gruppe(schaf(grast), o));
+      if (brett) for (const [i, [x, z, q]] of lauf.entries()) if (i % 4 === 1) for (let j = 0; j < 4; j++) { // Schilf und Kiesel am Ufer
+        const v = i % 8 === 1 ? 1 : -1, xx = x + v * (q + 0.035) + (r() - 0.5) * 0.05, zz = z + (r() - 0.5) * 0.09;
+        if (Math.abs(xx) * 0.58 + Math.abs(zz) < 0.86) k.push(j ? mit(kegel(0.011, 0.13 + r() * 0.05, j % 2 ? '#8fae5c' : '#5f9a55', { x: xx, y: H + 0.06, z: zz, rz: (r() - 0.5) * 0.3, n: 3 }), { biegt: 0.35, halm: true }) : brocken(0.026, '#b9beb2', { x: x + v * (q + 0.02), y: H + 0.008, z: z + 0.05 }));
+      }
+      for (let i = 0; i < 26; i++) { const x = -0.75 + r() * 1.5, z = -0.7 + r() * 1.4; if (Math.abs(x) * 0.58 + Math.abs(z) > 0.86 || Math.hypot(x, z - 0.42) < 0.3 || lauf.some(([a, b, q]) => Math.hypot(x - a, z - b) < q + 0.08)) continue; k.push(mit([-1, 0, 1].map((v) => kegel(0.013, 0.1, v ? '#4ba383' : '#7cc99a', { x: x + v * 0.016, y: H + 0.04, z, rz: -v * 0.35, n: 3 })), { biegt: 0.45, halm: true })); if (i % 2 === 0) k.push(kugel(0.02, [F.rosa, F.papier, F.goldHell][i % 3], { x: x + 0.03, y: H + 0.07, z, n: 8 })); }
       return k;
     },
-    halm: () => {
-      const r = zufall(5), k = boden(F.gold, F.goldTief);
-      for (let z = -0.68; z < 0.72; z += 0.115) for (let x = -0.74; x < 0.76; x += 0.095) { if (Math.abs(x) * 0.58 + Math.abs(z) > 0.8 || Math.hypot(x, z - 0.42) < 0.28) continue; k.push(kegel(0.014, 0.05 + r() * 0.03, r() > 0.5 ? F.goldHell : F.goldTief, { x: x + r() * 0.03, y: H + 0.03, z, n: 4 })); }
+    halm: (brett = false) => {
+      const r = zufall(5), k = boden(F.gold, F.goldTief), eng = brett === 'grob' ? 1.45 : 1;
+      if (brett) { // stehendes Korn in Reihen, dazwischen Platz für Ballen, Garben, Mühle und Zahl
+        const frei = [[-0.32, -0.3, 0.27], [0.2, -0.55, 0.2], [0.42, -0.22, 0.24], [0.62, 0.12, 0.13], [-0.66, 0.22, 0.13], [0.14, -0.14, 0.13], [0, 0.42, 0.3]];
+        for (let z = -0.76; z < 0.8; z += 0.068 * eng) for (let x = -0.8; x < 0.82; x += 0.058 * eng) {
+          const a = x + (r() - 0.5) * 0.035, b = z + (r() - 0.5) * 0.02, h = 0.12 + r() * 0.05;
+          if (Math.abs(a) * 0.58 + Math.abs(b) > 0.8 || Math.abs(a) > 0.77 || frei.some(([u, v, q]) => Math.hypot(a - u, b - v) < q)) continue;
+          k.push(mit(kegel(0.022 * eng, h, ['#f8d469', '#edb22f', '#f3c84e'][Math.floor(r() * 3)], { x: a, y: H + h / 2 - 0.005, z: b, ry: r() * 6, rz: (r() - 0.5) * 0.25, n: 3 }), { biegt: 0.42, krone: 0.13, halm: true }));
+        }
+      } else for (let z = -0.68; z < 0.72; z += 0.115) for (let x = -0.74; x < 0.76; x += 0.095) { if (Math.abs(x) * 0.58 + Math.abs(z) > 0.8 || Math.hypot(x, z - 0.42) < 0.28) continue; k.push(kegel(0.014, 0.05 + r() * 0.03, r() > 0.5 ? F.goldHell : F.goldTief, { x: x + r() * 0.03, y: H + 0.03, z, n: 4 })); }
       k.push(gruppe(ballen(0.2), { x: -0.32, y: H, z: -0.3, ry: 0.5 }), gruppe(ballen(0.14), { x: 0.2, y: H, z: -0.55, ry: -0.4 }));
       k.push(gruppe(taucher(), { x: -0.32, y: H + 0.39, z: -0.3, s: 0.46, ry: 0.4 }));
       for (const [x, z, q] of [[0.42, -0.22, 1], [0.62, 0.12, 0.8], [-0.66, 0.22, 0.85], [0.14, -0.14, 0.7]]) k.push(gruppe(garbe(), { x, y: H, z, s: q, ry: r() * 3 }));
@@ -355,7 +408,7 @@
       return k;
     },
     geysir: () => {
-      const r = zufall(41), k = boden('#ecd2ad', '#b98863'), duene = (x, z, a, b, h, ry, f) => k.push(teil(new T.SphereGeometry(1, 14, 5, 0, 6.2832, 0, 1.5708), f, { x, y: H - 0.004, z, ry, s: [a, h, b] }));
+      const r = zufall(41), k = boden('#ecd2ad', '#b98863'), duene = (x, z, a, b, h, ry, f) => k.push(mit(teil(new T.SphereGeometry(1, 16, 5, 0, 6.2832, 0, 1.5708), f, { x, y: H - 0.004, z, ry, s: [a, h, b], weich: true }), { auslauf: '#ecd2ad' }));
       duene(-0.42, -0.42, 0.42, 0.2, 0.13, 0.4, '#e2b68e'); duene(0.38, -0.56, 0.4, 0.17, 0.1, -0.3, '#d9a37c'); duene(0.6, 0.2, 0.2, 0.32, 0.09, 0.2, '#e2b68e'); duene(-0.62, 0.3, 0.2, 0.3, 0.08, -0.35, '#d9a37c');
       // Gerippe eines gestrandeten Wals, längst vom Sand überweht
       const kn = '#fbf4e2', g = [];
@@ -373,7 +426,7 @@
   const zahl = (n) => {
     const rot = n === 6 || n === 8, d = 6 - Math.abs(7 - n);
     const t = bildflaeche((c, g) => { c.fillStyle = F.papier; c.fillRect(0, 0, g, g); c.fillStyle = rot ? '#d83a26' : F.tinte; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${n > 9 ? 128 : 146}px Skranji, sans-serif`; c.fillText(n, g / 2, g * 0.47); for (let i = 0; i < d; i++) { c.beginPath(); c.arc(g / 2 + (i - (d - 1) / 2) * 25, g * 0.8, 9, 0, 7); c.fill(); } });
-    const deckel = new T.Mesh(new T.CircleGeometry(0.215, 32), new T.MeshStandardMaterial({ map: t, roughness: 0.8 }));
+    const deckel = new T.Mesh(new T.CircleGeometry(0.215, 32), new T.MeshLambertMaterial({ map: t }));
     deckel.rotation.x = -Math.PI / 2; deckel.position.y = 0.0515; deckel.receiveShadow = true;
     return [teil(new T.CylinderGeometry(0.235, 0.235, 0.05, 32), F.tinte, { y: 0.025 }), deckel];
   };
@@ -433,5 +486,5 @@
     wueste: { name: 'Wüste', text: 'liefert nichts, hier lagern anfangs die Raubritter', bau: () => feld('geysir'), hoch: 0.72 },
     wuerfel: { name: 'Würfel', text: 'einer rot, einer weiß', bau: () => [gruppe([wuerfel(5, true)], { x: -0.3, ry: 0.4 }), gruppe([wuerfel(3, false)], { x: 0.3, z: 0.12, ry: -0.3 })], hoch: 0.6 },
   };
-  globalThis.NH3D = { F, H, CREWS, M, teile: { CREWS, land, boden, zahl, steg, huette, turm, nebel, wal, walLeib, fontaene, boot, kogge, moewe, fluegel, saum, muehle, windrad, geruest, marktstand, garten, mensch, karren, radachse, strandgut, fachwerk, schafLeib, schafKopf, HERDE, reiter, pferdebein, teil, quader, rohr, kugel, gruppe, verschmelze, zufall }, baue: (id, crew) => { const k = M[id].bau(crew); return k.isObject3D ? k : verschmelze(gruppe(k)); } };
+  globalThis.NH3D = { F, H, CREWS, M, teile: { CREWS, land, boden, zahl, PRIEL, wind, steg, huette, turm, nebel, wal, walLeib, fontaene, boot, kogge, moewe, fluegel, saum, muehle, windrad, geruest, marktstand, garten, mensch, karren, radachse, strandgut, fachwerk, schafLeib, schafKopf, HERDE, reiter, pferdebein, teil, quader, rohr, kugel, gruppe, verschmelze, zufall }, baue: (id, crew) => { const k = M[id].bau(crew); return k.isObject3D ? k : verschmelze(gruppe(k)); } };
 })();
