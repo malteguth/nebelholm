@@ -1,0 +1,385 @@
+@font-face{font-family:Skranji;font-weight:700;font-display:swap;src:url(../fonts/skranji-700.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(../fonts/alegreya-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-style:italic;font-display:swap;src:url(../fonts/alegreya-sans-400i.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:500;font-display:swap;src:url(../fonts/alegreya-sans-500.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(../fonts/alegreya-sans-700.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:800;font-display:swap;src:url(../fonts/alegreya-sans-800.woff2) format("woff2")}
+
+/* Eine Druckfarbenpalette für helles und dunkles Umfeld: Petrol, Kreideweiß, Leuchtturmrot */
+:root{color-scheme:light;--tinte:#12262b;--papier:#fbfaf4;--papier2:#e9f1ec;--leise:#48626a;--meer:#0e5a66;--meer-tief:#0a4450;--meer-hell:#2a8c93;--gischt:#cfebe3;--rot:#d83a26;--rot-tief:#a52a1b;--messing:#e3a92b;--titel:Skranji,"Trebuchet MS",sans-serif;--text:"Alegreya Sans","Trebuchet MS",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--meer);color:var(--papier);font:17px/1.45 var(--text);font-weight:500;overflow-x:clip;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:var(--titel);font-weight:700;line-height:1.05;margin:0}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+svg{display:block;max-width:100%}
+:focus-visible{outline:3px solid var(--messing);outline-offset:2px;border-radius:8px}
+.nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sym{width:24px;height:24px}
+.laden{padding:40vh 20px 0;text-align:center}
+#app{height:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Tasten wirken wie gedruckt: Tintenrand und harter Schatten */
+.knopf{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:8px 18px;border:2px solid var(--tinte);border-radius:13px;font:700 19px/1.1 var(--titel);box-shadow:0 4px 0 var(--tinte);transition:transform .08s,box-shadow .08s;text-align:center}
+.knopf:active{transform:translateY(3px);box-shadow:0 1px 0 var(--tinte)}
+.knopf i{display:flex}
+.knopf.rot{background:var(--rot);color:#fff}
+.knopf.hell{background:var(--papier);color:var(--tinte)}
+.knopf.leise{border-color:var(--gischt);box-shadow:none;color:var(--papier);background:transparent}
+.knopf[disabled],.knopf[aria-disabled=true]{opacity:.5;box-shadow:none;cursor:default}
+.rund{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:inherit}
+.rund:hover{background:rgb(255 255 255/.12)}
+
+/* ---------- Startseite ---------- */
+.start{min-height:100%;display:grid;grid-template-rows:minmax(330px,1fr) auto;background:var(--meer-tief);position:relative}
+.start-bild{position:relative;overflow:hidden}
+.start-bild svg{position:absolute;inset:0;width:100%;height:100%}
+.start-titel{position:absolute;top:calc(env(safe-area-inset-top,0px) + clamp(18px,4.5vh,54px));left:16px;right:16px;text-align:center;color:var(--tinte)}
+.start-titel h1{font-size:clamp(54px,16.4vw,92px);color:var(--meer-tief);text-shadow:2px 2px 0 #fff3d6}
+.start-titel p{font-weight:700;font-size:17px;line-height:1.25;max-width:23em;margin:6px auto 0}
+.start-tasten{display:grid;grid-template-columns:1fr 1fr;gap:11px;width:min(480px,100%);margin:0 auto;padding:14px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));z-index:1}
+.start-tasten .breit,.start-tasten p{grid-column:1/-1}
+.start-tasten p{text-align:center;font-weight:700;line-height:1.25;color:var(--gischt);padding:0 12px 4px;text-wrap:balance}
+.nur-breit{display:none}
+.titel-nebel{animation:treiben 14s ease-in-out infinite alternate}
+@keyframes treiben{from{transform:translateX(-14px)}to{transform:translateX(26px)}}
+@media (min-width:760px) and (min-height:600px){
+  .nur-breit{display:block}.nur-hoch{display:none}
+  .start-titel{text-align:left;left:max(5vw,24px);top:8vh;right:auto;max-width:44vw}
+  .start-titel h1{font-size:clamp(64px,9vw,124px)}
+  .start-titel p{margin:10px 0 0;font-size:21px}
+  .start-tasten{width:min(980px,100%);display:flex;justify-content:center;padding-block:20px 26px;flex-wrap:wrap}
+}
+
+/* ---------- Unterseiten ---------- */
+.leiste{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px;background:var(--meer-tief)}
+.leiste h1{font-size:23px;flex:1}
+.seite-inhalt{max-width:1240px;margin:0 auto;padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+.band{padding:26px 16px 14px}
+.band h2{font-size:32px}
+.band>p{color:var(--gischt);margin:5px 0 16px;max-width:60ch}
+figure{margin:0}
+figcaption{margin-top:7px;font-weight:700;line-height:1.25}
+figcaption span{font-weight:400;color:var(--gischt);white-space:nowrap}
+figcaption small{display:block;font-size:15px;font-weight:400;color:var(--gischt)}
+.kartenreihe{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,44%),1fr));gap:18px 14px}
+.kartenknopf{display:block;width:100%;border-radius:6%/4.3%;box-shadow:0 5px 0 rgb(6 30 36/.55);transition:transform .16s;content-visibility:auto;contain-intrinsic-size:170px 238px}
+.kartenknopf svg{width:100%}
+@media (hover:hover){.kartenknopf:hover{transform:translateY(-5px) rotate(-.8deg)}}
+.felderreihe{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,44%),1fr));gap:18px 14px}
+.felderreihe svg{width:100%}
+.crewreihe{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,100%),1fr));gap:14px}
+.crewreihe figure{background:var(--meer-hell);border-radius:14px;padding:12px 14px}
+.crewbild{display:flex;align-items:flex-end;gap:7px;min-height:80px}
+.crewbild .wappen{align-self:flex-start}
+.crewbild .figur{width:auto;flex:0 1 auto}
+
+/* Regeln: ein helles Blatt auf dem Meer */
+.regelseite{background:var(--papier);color:var(--tinte);max-width:720px;margin:0 auto;padding:10px 20px 26px}
+@media (min-width:760px){.regelseite{margin-top:18px;border-radius:18px;padding:16px 40px 34px}}
+.regel{padding:18px 0 4px}
+.regel h2{font-size:25px;color:var(--meer);margin-bottom:7px}
+.regel p,.regel li{max-width:64ch}
+.regel ol,.regel ul{margin:0;padding-left:22px}
+.regel li{margin-bottom:7px}
+.kostentafel{display:grid;gap:4px}
+.kostenzeile{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:12px;padding:8px 0}
+.kostenzeile+.kostenzeile{border-top:1px solid #c9d8d2}
+.kostenzeile .bild{display:grid;place-items:center}
+.kostenzeile b{font:700 20px/1.1 var(--titel);margin-right:10px}
+.kostenzeile small{display:block;font-size:16px;color:var(--leise)}
+.kosten{display:inline-flex;gap:3px;vertical-align:middle}
+.fussnote{margin-top:22px;padding-top:14px;border-top:1px solid #c9d8d2;color:var(--leise);font-size:15px}
+
+/* ---------- Dialoge ---------- */
+dialog.blatt{border:0;padding:0;background:transparent;color:var(--tinte);width:100%;max-width:560px;margin:auto auto 0;max-height:88%;overflow:visible}
+dialog.blatt,.blatt-innen{outline:0}
+dialog.blatt::backdrop{background:rgb(5 30 36/.55)}
+.blatt-innen{background:var(--papier);border:2px solid var(--tinte);border-bottom:0;border-radius:20px 20px 0 0;display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;animation:hoch .2s ease-out}
+.blatt.geht .blatt-innen{transform:translateY(24px);opacity:0;transition:.16s}
+@keyframes hoch{from{transform:translateY(40px);opacity:.3}}
+.blatt header{display:flex;align-items:center;gap:8px;padding:12px 10px 4px 20px}
+.blatt header h2{flex:1;font-size:25px}
+.blatt header .rund:hover{background:var(--papier2)}
+.blatt-inhalt{padding:4px 20px 16px;overflow-y:auto;overscroll-behavior:contain}
+.blatt footer{display:flex;gap:10px;padding:10px 20px calc(16px + env(safe-area-inset-bottom,0px));border-top:1px solid #d3dfd9}
+.blatt footer .knopf{flex:1}
+@media (min-width:640px){dialog.blatt{margin:auto}.blatt-innen{border-bottom:2px solid var(--tinte);border-radius:20px}dialog.klein{max-width:420px}}
+dialog.schau{max-width:none;width:100%;height:100%;max-height:none;margin:0}
+dialog.schau::backdrop{background:rgb(6 44 52/.93)}
+.schau .blatt-innen{background:none;border:0;max-height:none;height:100%;color:var(--papier)}
+.schau .blatt-inhalt{padding:0;flex:1;display:grid;align-items:center;overflow:hidden}
+.schau header{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+.bahn{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;outline-offset:-4px}
+.bahn::-webkit-scrollbar{display:none}
+.halt{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center;padding:6px 0;perspective:1400px}
+.drehkarte{width:min(84vw,50vh,420px);width:min(84vw,54dvh,420px);display:grid;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.4,.1,.2,1)}
+.drehkarte>span{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.drehkarte .hinten{transform:rotateY(180deg)}
+.drehkarte.um{transform:rotateY(180deg)}
+.schau-tasten{display:flex;align-items:center;justify-content:center;gap:18px;padding:12px 0 calc(20px + env(safe-area-inset-bottom,0px))}
+.weiter .sym{transform:scaleX(-1)}
+.meldungen{position:fixed;left:0;right:0;top:calc(58px + env(safe-area-inset-top,0px));z-index:60;display:grid;justify-items:center;gap:8px;padding:0 16px;pointer-events:none}
+.meldung{background:var(--tinte);color:var(--papier);border-radius:12px;padding:9px 16px;font-weight:700;max-width:460px;text-align:center;animation:hoch .18s ease-out;transition:opacity .25s}
+.meldung.fehler{background:var(--rot-tief)}
+.meldung.weg{opacity:0}
+.flieger{position:fixed;z-index:50;pointer-events:none}
+.flieger svg{width:100%;height:auto}
+
+/* ---------- Helle Blätter: Einrichten, Online ---------- */
+.hellblatt{background:var(--papier);color:var(--tinte);max-width:640px;margin:0 auto;padding:18px 16px 24px}
+@media (min-width:680px){.hellblatt{margin-top:18px;border-radius:18px;padding:24px 28px 28px}}
+.hellblatt h2{font-size:28px;margin-bottom:10px}
+.hellblatt h3,.blatt h3{font-size:19px;color:var(--meer);margin:16px 0 8px}
+.hellblatt .feld:first-child h3{margin-top:0}
+.voll{width:100%}
+.schmal{min-height:44px;padding:6px 14px;font-size:17px;border-radius:11px;box-shadow:0 3px 0 var(--tinte)}
+.textknopf{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:4px 10px;font-weight:700;color:var(--meer);text-decoration:underline;text-underline-offset:3px}
+.leise{color:var(--leise);font-size:16px;margin-top:10px}
+.mitte{text-align:center;padding:14px 0}
+.kasten{background:var(--papier2);border-radius:12px;padding:11px 14px;margin:12px 0}
+.plaetze{display:grid;gap:8px}
+.platz{display:flex;align-items:center;gap:7px;background:var(--papier2);border-radius:14px;padding:7px 6px 7px 8px}
+.platz .rund.klein{width:32px;margin-left:-3px}
+.crewknopf{flex:none;display:block;border-radius:50%}
+.platz input,.platzname{flex:1 1 60px;font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.platz input,input.name,select{width:100%;min-height:44px;background:#fff;border:2px solid #9fb6b2;border-radius:10px;padding:4px 10px;font-size:18px}
+.platzname small{font-weight:500;color:var(--leise);font-size:15px}
+.umschalter{display:flex;background:#cfded8;border-radius:11px;padding:3px}
+.umschalter button{min-height:44px;padding:4px 8px;border-radius:9px;font-weight:700;font-size:15.5px;flex:1 0 auto}
+.umschalter button[aria-pressed=true]{background:var(--meer);color:#fff}
+.umschalter.gross button{min-height:44px;font-size:17px}
+.formen{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.formen button{background:var(--meer);color:#fff;border-radius:14px;padding:9px 6px 8px;border:3px solid var(--meer);display:grid;grid-template-rows:96px auto;gap:5px;justify-items:center;opacity:.72}
+.formen button[aria-pressed=true]{border-color:var(--messing);opacity:1}
+.formen svg{height:96px;width:auto;max-width:100%}
+.formen b{font:700 15px/1.1 var(--titel)}
+.feld.neben{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.feld.neben h3{margin:0}
+.zaehlwerk{display:flex;align-items:center;gap:2px;background:var(--papier2);border-radius:24px}
+.zaehlwerk output{min-width:34px;text-align:center;font:700 22px/1 var(--titel)}
+.modulliste{display:grid;gap:8px}
+.modul{background:var(--papier2);border-radius:14px;padding:11px 13px}
+.modul>label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.modul b{font-size:18px;display:block;line-height:1.2}
+.modul small{font-size:15.5px;color:var(--leise);line-height:1.3;display:block;margin-top:2px}
+.schalter{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:#a9bdb8;position:relative;margin:1px 0 0;cursor:pointer;transition:background .15s}
+.schalter::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.schalter:checked{background:var(--rot)}
+.schalter:checked::after{transform:translateX(20px)}
+.modulwert{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding-left:62px;font-weight:700}
+.modulwert .zaehlwerk{background:#fff}
+.startleiste{position:sticky;bottom:0;margin:18px -16px -24px;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--papier);border-top:1px solid #d3dfd9}
+@media (min-width:680px){.startleiste{margin:20px -28px -28px;padding:14px 28px 18px;border-radius:0 0 18px 18px}}
+.crewwahl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.crewwahl button{display:grid;justify-items:center;gap:5px;padding:10px 4px;border-radius:14px;background:var(--papier2);font-weight:700;border:3px solid transparent}
+.crewwahl button[aria-pressed=true]{border-color:var(--rot)}
+input.name{margin:4px 0 12px;font-size:20px}
+.codezeile{margin-top:18px}
+.codezeile label{font-weight:700}
+.codezeile div{display:flex;gap:9px;margin-top:5px}
+.codezeile input{flex:1;min-height:48px;background:#fff;border:2px solid #9fb6b2;border-radius:10px;padding:4px 14px;font:700 24px/1 var(--titel);letter-spacing:.16em;text-transform:uppercase}
+.codezeile input::placeholder{color:#a9bdb8}
+.codebox{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--meer);color:#fff;border-radius:16px;padding:12px 16px 14px;margin-bottom:14px}
+.codebox small{display:block;font-size:15px;color:var(--gischt)}
+.codebox b{font:700 38px/1 var(--titel);letter-spacing:.1em}
+a.knopf{text-decoration:none}
+.sendet .haupt{opacity:.6}
+.sendet .ticker::after{content:" …"}
+.warten{text-align:center;padding:60px 20px}
+.partiezeile{display:flex;align-items:center;background:var(--papier2);border-radius:14px;margin-bottom:8px;border:2px solid transparent}
+.partiezeile.dran{border-color:var(--rot)}
+.partieknopf{flex:1;display:grid;grid-template-columns:auto 1fr;column-gap:12px;text-align:left;padding:10px 12px;align-items:center}
+.wappenreihe{grid-row:1/3;display:grid;grid-template-columns:repeat(2,30px);gap:2px}
+.wappenreihe .frei{opacity:.28}
+.partieknopf b{font-size:18px;line-height:1.2}
+.partieknopf small{font-size:16px;color:var(--leise)}
+.partiezeile.dran small{color:var(--rot-tief);font-weight:700}
+.einladung{margin-top:22px;padding-top:4px;border-top:1px solid #d3dfd9}
+.leerbild svg{width:200px;margin:6px auto}
+.hellblatt>.knopf{margin-top:14px}
+
+/* ---------- Spielansicht: am Handy ein Bildschirm ohne Rollen ---------- */
+body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
+.spiel{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);position:relative;background:var(--meer);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.spielkopf{display:flex;align-items:center;gap:2px;padding:calc(2px + env(safe-area-inset-top,0px)) 4px 0;background:var(--meer-tief)}
+.ticker{flex:1;text-align:center;font-weight:700;font-size:16px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.spielerleiste{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:6px;padding:5px 8px 8px;background:var(--meer-tief)}
+.spieler{position:relative;background:var(--papier);color:var(--tinte);border-radius:11px;padding:0;text-align:left;border:2.5px solid var(--papier);display:block;container-type:inline-size}
+.band-name{background:var(--crew);color:var(--crewschrift);border-radius:7px 7px 0 0;padding:3px 6px;min-height:28px}
+.band-name .w{flex:none}
+@container (max-width:104px){.band-name .w{display:none}}
+.spieler.dran{border-color:var(--messing)}
+.spieler.dran::before{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:var(--messing)}
+.zeile{display:flex;align-items:center;gap:5px}
+.zeile .name{flex:1;font-weight:800;font-size:16px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.werte{justify-content:space-between;font-weight:800;font-size:16px;gap:3px;padding:3px 6px 4px}
+.werte span{display:flex;align-items:center;gap:3px}
+.werte span svg{width:13px;height:17px}
+.werte .viel{color:var(--rot-tief)}
+.orden{position:absolute;right:-4px;top:-5px;display:flex;gap:1px}
+.orden svg{width:22px;height:22px}
+.punkt{width:9px;height:9px;border-radius:50%;background:#b9c7c3}
+.punkt.da{background:#2e9b57}
+.brettbox{position:relative;overflow:hidden}
+.brett{position:absolute;inset:0 0 40px;touch-action:none;cursor:default;overflow:hidden}
+.brett.gezoomt{cursor:grab}
+.brett.waehlt{cursor:pointer}
+.brett-innen{width:100%;height:100%;transform-origin:0 0}
+.insel{width:100%;height:100%}
+.brett.raum{cursor:grab}
+.brett.raum.waehlt{cursor:pointer}
+.brett.raum canvas{display:block;width:100%;height:100%}
+.insel .nebel{transition:transform .8s cubic-bezier(.5,.05,.3,1)}
+.nebel-hinten{animation:wabern 7s ease-in-out infinite alternate}
+.nebel-vorn{animation:wabern 5s ease-in-out infinite alternate-reverse}
+@keyframes wabern{from{transform:translateX(-7px)}to{transform:translateX(9px)}}
+.zahl.blockiert .zahl-innen{opacity:.55}
+.zahl-innen{transform-box:fill-box;transform-origin:center}
+.zahl.getroffen .zahl-innen{animation:huepfen .5s ease-in-out 3}
+@keyframes huepfen{50%{transform:scale(1.42)}}
+.neu{animation:setzen .42s cubic-bezier(.3,1.5,.5,1)}
+@keyframes setzen{from{transform:translateY(-46px) scale(1.25);opacity:0}}
+.puls{animation:puls 1.15s ease-in-out infinite alternate}
+@keyframes puls{from{opacity:.78}to{opacity:1}}
+.wuerfel{position:absolute;right:5px;top:6px;display:flex;flex-direction:column;gap:3px;border-radius:14px;padding:3px}
+.wuerfel svg{width:40px;height:42px}
+.wuerfel.alt svg{opacity:.55}
+.wuerfel[disabled]{cursor:default}
+.wuerfel.bereit svg{opacity:1;animation:wackeln 1s ease-in-out infinite}
+.wuerfel.rollt svg{animation:rollen .24s linear infinite}
+.wuerfel svg+svg{animation-delay:.12s}
+@keyframes wackeln{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-9deg)}85%{transform:rotate(8deg)}}
+@keyframes rollen{0%{transform:translateY(0) rotate(0)}50%{transform:translateY(-9px) rotate(14deg)}100%{transform:translateY(0) rotate(0)}}
+.brettfuss{position:absolute;left:8px;right:8px;bottom:6px;display:grid;justify-items:center;gap:7px;pointer-events:none}
+.brettfuss>*{pointer-events:auto}
+.hinweis{background:rgb(10 68 80/.93);color:var(--papier);border-radius:13px;padding:6px 14px;font-weight:700;font-size:16.5px;line-height:1.2;text-align:center;max-width:520px;pointer-events:none}
+.hinweis button{pointer-events:auto}
+.hinweis.dringend{background:var(--papier);color:var(--tinte);box-shadow:0 0 0 2px var(--tinte)}
+.hinweis.leer{display:none}
+.auswahltasten{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0 4px}
+.auswahltasten .knopf{flex:1 0 auto}
+.angebotbox{width:100%;max-width:430px}
+.angebotbox:empty{display:none}
+.angebot{background:var(--papier);color:var(--tinte);border:2px solid var(--tinte);border-radius:15px;padding:10px 12px;animation:hoch .2s ease-out}
+.angebotkopf{display:flex;align-items:center;gap:8px;font-size:18px}
+.tauschzeile{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;gap:8px;margin:7px 0}
+.tauschzeile>span{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;background:var(--papier2);border-radius:10px;padding:5px 9px}
+.tauschzeile small{width:100%;font-size:14.5px;color:var(--leise);line-height:1}
+.menge{display:inline-flex;align-items:center;gap:2px;font:700 18px/1 var(--titel)}
+.antworten{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.antworten .knopf{flex:1 0 auto}
+.antwort{display:flex;align-items:center;gap:5px;font-weight:700;font-size:16px;min-height:36px}
+.antwort.nein{opacity:.55}
+.angebot .textknopf{width:100%;min-height:38px;margin-top:2px}
+.unten{background:var(--meer-tief);padding:7px 8px calc(8px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
+.hand{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.hand[hidden],.tasten[hidden]{display:none}
+.rohkarte{position:relative;height:clamp(62px,10.4vh,84px);border-radius:10px;border:2px solid var(--papier);background:var(--ct);overflow:hidden;display:block}
+.rohkarte img{position:absolute;left:0;top:0;width:100%;height:72%;object-fit:cover;object-position:50% 62%;pointer-events:none}
+.rohkarte .eck{position:absolute;left:2px;top:2px}
+.rohkarte b{position:absolute;left:0;right:0;bottom:0;height:34%;display:grid;place-items:center;background:var(--ct);color:#fff;font:700 21px/1 var(--titel)}
+.rohkarte em{position:absolute;right:3px;top:3px;min-width:24px;padding:1px 4px;border-radius:9px;background:var(--rot);color:#fff;font:700 16px/1.25 var(--titel);text-align:center}
+.rohkarte em:empty{display:none}
+.rohkarte.leer img,.rohkarte.leer .eck,.logkarte.leer .buchbild{opacity:.38}
+.rohkarte.leer b{color:rgb(255 255 255/.6)}
+.rohkarte.mehr{animation:mehr .5s ease-out}
+@keyframes mehr{40%{transform:translateY(-6px) scale(1.07)}}
+.abwerfen .rohkarte:not(.logkarte):not(.leer){border-color:var(--messing);border-style:dashed}
+.rohkarte.weg{border-style:solid!important;border-color:var(--rot)!important}
+.logkarte{--ct:var(--rot-tief);background:var(--meer)}
+.buchbild{position:absolute;inset:3px 0 34%;display:grid;place-items:center}
+.buchbild svg{height:100%;width:auto}
+.logkarte.spielbar{border-color:var(--messing);box-shadow:0 0 0 2px var(--messing)}
+.tasten{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(104px,1.9fr);gap:6px;align-items:stretch}
+.bautaste{background:var(--papier);color:var(--tinte);border:2px solid var(--tinte);border-radius:11px;min-height:58px;display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:center;padding:4px 1px 3px;font-weight:800;font-size:14px;line-height:1}
+.bautaste .figur{height:auto;max-height:36px;width:auto;max-width:44px}
+.bautaste svg{max-height:36px}
+.bautaste[aria-disabled=true]{background:#a7bcb9;border-color:transparent}
+.bautaste[aria-disabled=true] i{opacity:.5}
+.bautaste[aria-pressed=true]{background:var(--messing)}
+.bautaste{letter-spacing:-.01em}
+.bautaste>span,.bautaste>b{font-size:12px}
+.haupt{padding:6px 3px;font-size:17px;box-shadow:0 3px 0 var(--tinte)}
+.modultasten{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.seitenlog{display:none}
+.protokoll{list-style:none;margin:0;padding:0;font-size:16px;line-height:1.3}
+.protokoll li{display:grid;grid-template-columns:22px 1fr;gap:9px;padding:6px 0;align-items:start}
+.protokoll li>span:only-child{grid-column:1/-1}
+.protokoll .zugbeginn{border-bottom:1px solid #d3dfd9}
+
+/* Dialoginhalte im Spiel */
+.reiter{display:flex;background:#cfded8;border-radius:12px;padding:3px}
+.reiter button{flex:1;min-height:44px;border-radius:10px;font-weight:700}
+.reiter button[aria-selected=true]{background:var(--meer);color:#fff}
+.rohwahl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-bottom:6px}
+.rohwahl>button{display:grid;justify-items:center;gap:3px;padding:9px 2px 7px;border-radius:12px;background:var(--papier2);border:3px solid transparent;line-height:1.05}
+.rohwahl>button b{font-size:15.5px}
+.rohwahl small{font-size:14px;color:var(--leise)}
+.rohwahl>button[aria-pressed=true]{border-color:var(--rot);background:#fff}
+.rohwahl>button[disabled]{opacity:.38;cursor:default}
+.zaehler>div{display:grid;gap:4px}
+.zaehler .plus{display:grid;justify-items:center;gap:2px;background:var(--papier2);border-radius:12px;padding:8px 2px 5px}
+.zaehler .plus b{font:700 21px/1 var(--titel)}
+.zaehler .minus{display:grid;place-items:center;min-height:36px;border-radius:10px;background:var(--papier2)}
+.zaehler button[disabled]{opacity:.35;cursor:default}
+.blatt .voll{margin-top:14px}
+.logreihe{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x proximity}
+.logreihe figure{flex:0 0 min(210px,62vw);scroll-snap-align:center;text-align:center}
+.logreihe figcaption{display:grid;justify-items:center;gap:7px;min-height:44px;align-content:center}
+.logreihe figcaption span{color:var(--leise);font-weight:700}
+.logreihe svg,.einzelkarte svg{border-radius:6%/4.3%;filter:none;box-shadow:0 3px 0 rgb(18 38 43/.35)}
+.einzelkarte{width:min(270px,70vw);margin:0 auto 6px}
+.einzelkarte svg{width:100%}
+.steckkopf{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.steckkopf b{font:700 24px/1.1 var(--titel);display:block}
+.steckkopf small,.rangliste small{color:var(--leise);font-size:16px}
+.steckbrief dl{display:grid;grid-template-columns:1fr auto;margin:0;font-size:17px}
+.steckbrief dt,.steckbrief dd{margin:0;padding:6px 0;border-top:1px solid #d3dfd9}
+.steckbrief dd{text-align:right;font-weight:700;padding-left:12px}
+.menueliste{display:grid;gap:7px}
+.menueliste button{display:flex;align-items:center;gap:13px;min-height:50px;padding:6px 14px;border-radius:12px;background:var(--papier2);font-weight:700;font-size:18px;text-align:left}
+.hoch .regelseite{padding:0;margin:0;border-radius:0}
+.siegbild{border-radius:14px;overflow:hidden}
+.siegbild svg{width:100%}
+.leuchten{transform-origin:0 -52px;animation:drehen 26s linear infinite}
+@keyframes drehen{to{transform:rotate(360deg)}}
+.rangliste{list-style:none;margin:12px 0 0;padding:0}
+.rangliste li{display:grid;grid-template-columns:34px 1fr 36px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #d3dfd9}
+.rangliste li:first-child{border-top:0}
+.rangliste b{font-size:19px;display:block;line-height:1.15}
+.decke{position:absolute;inset:0;z-index:20;background:var(--meer-tief);display:grid;place-items:center;text-align:center;padding:24px}
+.decke>div{display:grid;justify-items:center;gap:14px}
+.decke h2{font-size:32px}
+.kartenblitz{position:fixed;inset:0;z-index:40;display:grid;place-content:center;justify-items:center;gap:10px;background:rgb(6 44 52/.72);animation:hoch .2s ease-out;transition:opacity .25s;pointer-events:none}
+.kartenblitz.weg{opacity:0}
+.kartenblitz p{font:700 24px/1.1 var(--titel)}
+.kartenblitz>div{width:min(56vw,250px)}
+
+@media (min-width:1000px){
+  .spiel{grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto auto auto minmax(0,1fr);column-gap:0}
+  .spielkopf{grid-column:2;grid-row:1;padding-inline:10px}
+  .spielerleiste{grid-column:2;grid-row:2;grid-template-columns:1fr 1fr;padding:6px 14px 12px}
+  .spieler.dran::before{display:none}
+  .brettbox{grid-column:1;grid-row:1/5}
+  .unten{grid-column:2;grid-row:3;padding:6px 14px 14px}
+  .nur-schmal{display:none}
+  .seitenlog{display:block;grid-column:2;grid-row:4;background:var(--papier);color:var(--tinte);overflow-y:auto;padding:14px 18px;user-select:text;-webkit-user-select:text}
+  .seitenlog h2{font-size:20px;color:var(--meer);margin-bottom:6px}
+  .brett{inset:0 0 64px}
+  .wuerfel{right:18px;top:18px;flex-direction:row;gap:6px}.wuerfel svg{width:62px;height:66px}
+  .brettfuss{bottom:18px}
+  .hinweis{font-size:19px;padding:9px 20px}
+  .rohkarte{height:88px}
+}
+/* Querformat am Handy */
+@media (max-width:999px) and (max-height:520px) and (orientation:landscape){
+  .spiel{grid-template-columns:minmax(0,1fr) min(390px,48%);grid-template-rows:auto auto minmax(0,1fr)}
+  .spielkopf{grid-column:2;grid-row:1}.spielerleiste{grid-column:2;grid-row:2}
+  .brettbox{grid-column:1;grid-row:1/4}
+  .unten{grid-column:2;grid-row:3;align-content:end}
+  .start{grid-template-rows:minmax(200px,1fr) auto}
+}
