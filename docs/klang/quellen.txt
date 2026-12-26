@@ -1,0 +1,46 @@
+Nebelholm: Herkunft der Klänge
+
+Die Geräusche für Bauen, Raubritter und Ernte (steg, siedlung, stadt, ritt, kampf, raub, abwurf,
+ernte_*) sind aus fremden Aufnahmen gemischt. Alle Aufnahmen wurden geschnitten, in der Lautstärke
+angepasst und übereinandergelegt. Die übrigen Geräusche und die gesamte Musik wurden für Nebelholm
+geschrieben und berechnet.
+
+1. Namensnennung (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
+
+"Oculus Audio Pack 01" by Oculus VR, LLC
+(https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0.
+Files renamed to the UCS naming convention; OGG previews transcoded from the original WAVs.
+Bezogen über https://github.com/facebookincubator/Meta-open-sound, hier geschnitten und gemischt:
+  axt             WEAPAxe_WoodCutAxe_OS_01
+  halme           VEGELeaf_MovementThroughBushes_OS_01
+  klingen_1       WEAPSwrd_SwordClash_OS_01
+  klingen_2       WEAPSwrd_Sword_OS_02
+  klinge_schabt   WEAPSwrd_SwordScrape_OS_01
+  schaf_2         ANMLFarm_Sheep_OS_02
+
+2. Gemeinfrei (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/), mit Dank an
+
+Ben Jaszczak und Brian Nelson (Still North Media), Medieval Sound Effects
+(https://opengameart.org/content/medieval-sound-effects-weapon-textures, https://opengameart.org/node/146863),
+bezogen über https://github.com/blkpanfa/sidekick-sounds:
+  schwert_1 bis schwert_3, ziehen
+
+Freesound, bezogen über https://github.com/mwtorq/ari_horse_game:
+  huf_1 bis huf_6 tedluberg, Horse running             https://freesound.org/s/463962/
+  wiehern         Kubuzz, horse's whinny               https://freesound.org/s/347036/
+  schnauben       bruno.auzet, horse snort             https://freesound.org/s/538697/
+
+Freesound, bezogen über https://github.com/karolpiczak/ESC-50 (nur dort einzeln als CC0 gekennzeichnete Ausschnitte):
+  saege           Pingel, WoodSaw2                     https://freesound.org/s/9887/
+  glocke          JarredGibb, Church Clock Strikes 12  https://freesound.org/s/219044/
+  schaf_1         zwier, Sheep_in_field                https://freesound.org/s/200329/
+
+rubberduck auf OpenGameArt (https://opengameart.org/content/cc0-audio-uploader-rubberduck),
+bezogen über https://github.com/robj1925/free-sfx-library:
+  100 CC0 metal and wood SFX           hammer_1 bis hammer_4, holzhammer_1 und _2, holz_bricht, holz_faellt_1 und _2
+  75 CC0 breaking / falling / hit SFX  holz_dumpf, schild, wucht, stein_schlag_1, stein_setzt
+  80 CC0 RPG SFX                       stein_schlag_2 und _3, steine_rollen_1, muenzen_1
+  25 CC0 mud SFX                       lehm_1 bis lehm_3
+
+Kenney (https://kenney.nl), Impact Sounds und RPG Audio, bezogen über https://github.com/robj1925/free-sfx-library:
+  hacke_1, hacke_2, muenzen_2, stoff, leder, geschirr

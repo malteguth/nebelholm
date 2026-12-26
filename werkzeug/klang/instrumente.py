@@ -42,33 +42,15 @@ def holz(f=420, dauer=.3, hart=1.0):
     return schlag([(f, .045, 1), (f * 1.62, .032, .7), (f * 2.41, .022, .5), (f * 3.9, .012, .35), (f * .52, .06, .6)], dauer, .003, 5000 * hart, .7)
 
 
-def hammer(f=640):
-    """Hammer auf Holz, mit ganz kurzem Nagelklang"""
-    y = holz(f, .3, 1.3)
-    return y + .16 * schlag([(3150, .035, 1), (4720, .025, .7), (6900, .016, .4)], .3, .001, 9000, .2)
-
-
 def dumpf(f=80, dauer=.5):
     t = zeit(dauer)
     ph = 2 * np.pi * np.cumsum(f * (1 + .8 * np.exp(-t / .025))) / SR
     return np.sin(ph) * np.exp(-t / .1) + .35 * filt(rausch(dauer), 'low', 420) * np.exp(-t / .06)
 
 
-def stein(f=2100, dauer=.35):
-    return schlag([(f, .03, .8), (f * 1.47, .026, .7), (f * 2.13, .018, .6), (f * .43, .03, .7), (f * 3.2, .012, .3)], dauer, .005, 9000, .9)
-
-
 def metall(f=1900, dauer=1.0, lang=.28):
     r = [1, 1.51, 2.07, 2.76, 3.43, 4.29, 5.12]
     return schlag([(f * q, lang / (1 + .45 * i), .9 / (1 + .35 * i)) for i, q in enumerate(r) if f * q < 15000], dauer, .003, 12000, .8)
-
-
-def schwert(f=1700, dauer=1.1):
-    """Klinge auf Klinge: harter Anschlag, Schaben, singender Nachklang"""
-    y = metall(f, dauer, .2) + .7 * metall(f * 1.19, dauer, .16)
-    t = zeit(dauer)
-    schab = filt(rausch(dauer), 'band', [3200, 9500]) * np.exp(-((t - .05) / .045) ** 2)
-    return y + 1.1 * schab
 
 
 def muenze(f=5200):
@@ -78,13 +60,6 @@ def muenze(f=5200):
 def glocke(f, dauer=3.0, lang=1.1):
     """Kirchenglocke mit Unterton, Prime, Mollterz, Quinte, Oktave"""
     return schlag([(f * .5, lang * 1.3, .45), (f, lang, .7), (f * 1.19, lang * .7, .5), (f * 1.5, lang * .5, .3), (f * 2, lang * .55, .55), (f * 2.52, lang * .3, .25), (f * 3.01, lang * .22, .2), (f * 4.1, lang * .12, .12)], dauer, .004, 5000, .25)
-
-
-def huf(kraft=1.0):
-    y = dumpf(rng.uniform(85, 110), .22) * .9
-    y += .5 * holz(rng.uniform(260, 330), .22, .5)
-    t = zeit(.22)
-    return kraft * (y + .5 * filt(rausch(.22), 'band', [500, 2600]) * np.exp(-t / .03))
 
 
 def horn(f, dauer, kraft=1.0, bis=None):
@@ -112,21 +87,6 @@ def formant(quelle, orte):
         spitze = abs(1 - r * np.exp(-4j * np.pi * f / SR))   # Verstärkung an der Formantmitte auf 1 bringen
         y += st * lfilter([(1 - r) * spitze], [1, -2 * r * np.cos(2 * np.pi * f / SR), r * r], quelle)
     return y
-
-
-def schaf(f=310, dauer=.85):
-    """Blöken: rauer Kehlton mit starkem Zittern, durch Mundformanten gefärbt"""
-    t = zeit(dauer)
-    zitter = np.sin(2 * np.pi * 8.6 * t + .5 * np.sin(2 * np.pi * 1.7 * t))
-    ton = f * (1 + .06 * np.sin(np.pi * t / dauer) - .10 * (t / dauer) ** 2 + .035 * zitter + .01 * filt(rausch(dauer), 'low', 40))
-    ph = np.cumsum(ton) / SR
-    puls = np.maximum(0, 1 - (ph % 1) * 3.2) ** 1.5
-    puls = puls - filt(puls, 'low', 60)
-    puls += .10 * rausch(dauer) * (ph % 1 < .4)
-    mund = np.clip(t / .16, 0, 1)
-    y = (1 - mund) * formant(puls, [(420, 90, 1), (1150, 130, .35), (2500, 200, .12)])
-    y += mund * formant(puls, [(760, 110, 1), (1720, 150, .8), (2650, 220, .45), (3700, 300, .15)])
-    return y * np.clip(t / .05, 0, 1) * np.clip((dauer - t) / .22, 0, 1) * (1 - .38 * (.5 + .5 * zitter))
 
 
 def moewe(dauer=.5, f=1250):

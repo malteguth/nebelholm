@@ -4,3 +4,4 @@
 .klangzeile label { font-weight: 700; }
 .klangzeile output { font-variant-numeric: tabular-nums; }
 .klangzeile input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: var(--rot); cursor: pointer; }
+.klangquellen { color: inherit; font-size: .9rem; }

@@ -243,7 +243,8 @@
       };
       const schalter = () => h('button.knopf.voll', { type: 'button', klasse: wahl.an ? 'hell' : 'rot', onclick: () => { schalte(!wahl.an); mal(); innen.querySelector('button').focus(); } }, h('i', { html: wahl.an ? sym.ton : sym.stumm }), wahl.an ? 'Alles stumm schalten' : 'Ton einschalten');
       let taste = schalter();
-      leere(innen, taste, regler('effekte', 'Geräusche', 'steg'), regler('musik', 'Musik'), regler('meer', 'Meer und Wind'));
+      leere(innen, taste, regler('effekte', 'Geräusche', 'steg'), regler('musik', 'Musik'), regler('meer', 'Meer und Wind'),
+        h('a.klangquellen', { href: `${PFAD}quellen.txt`, target: '_blank', rel: 'noopener' }, 'Woher die Aufnahmen stammen'));
     };
     mal();
     blatt({ titel: 'Klang', klasse: 'klein', inhalt: innen });

@@ -1,8 +1,10 @@
 Klänge und Musik in docs/klang/
 
-Alle Geräusche und Musikstücke wurden eigens für Nebelholm geschrieben und mit den Skripten
-in werkzeug/klang/ berechnet. Es sind keine fremden Aufnahmen, Samples oder bestehenden
-Melodien enthalten.
+Musik: Morgen im Hafen (hafen.mp3), Glut im Kamin (glut.mp3), Reiter auf der Insel (reiter.mp3),
+Fast am Ziel (fest.mp3). Alle vier Stücke und die meisten Geräusche wurden eigens für Nebelholm
+geschrieben und mit den Skripten effekte.py und musik.py in werkzeug/klang/ berechnet.
 
-Musik: Morgen im Hafen (hafen.mp3), Glut im Kamin (glut.mp3),
-Reiter auf der Insel (reiter.mp3), Fast am Ziel (fest.mp3)
+Die Geräusche für Bauen, Raubritter und Ernte sind aus echten Aufnahmen gemischt
+(werkzeug/klang/aufnahmen.py). Die meisten Aufnahmen sind gemeinfrei (CC0 1.0). Sechs stammen aus
+"Oculus Audio Pack 01" by Oculus VR, LLC und stehen unter CC BY 4.0, dort ist die Namensnennung Pflicht.
+Die vollständige Liste mit Urhebern und Links steht in docs/klang/quellen.txt.
