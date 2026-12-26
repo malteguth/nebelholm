@@ -852,6 +852,21 @@
       });
     },
 
+    /** Für Sonderregeln: Welcher Tausch {rohstoff, gib, nimm} hilft der Hand am meisten? Geschenke (gib leer)
+        nimmt der Bot immer, alles andere nur mit spürbarem Gewinn. Liefert {rohstoff} oder null. */
+    besterTausch(s, p, auswahl) {
+      const L = lage(s, p, 'clever');
+      const note = h => handwert(L, h) - risiko(L, h);
+      const jetzt = note(L.hand);
+      let beste = null, besterGewinn = -Infinity;
+      for (const { rohstoff, gib, nimm } of auswahl) {
+        const gewinn = note(plus(plus(L.hand, liste(gib), -1), liste(nimm))) - jetzt;
+        const huerde = summe(liste(gib)) ? 0.5 * L.kartenwert : -Infinity;
+        if (gewinn > huerde && gewinn > besterGewinn) { besterGewinn = gewinn; beste = { rohstoff }; }
+      }
+      return beste;
+    },
+
     antwort(s, p, optionen) {
       const { angebot } = s;
       if (!NH.gefragt(s, p)) return false;

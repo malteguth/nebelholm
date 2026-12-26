@@ -45,9 +45,10 @@
     const wuerfel = h('button.wuerfel', { type: 'button', 'aria-label': 'Würfeln', onclick: () => { if (m?.wuerfeln && !sperre) haupt(); } });
     const hinweis = h('div.hinweis', { 'aria-live': 'polite' });
     const angebotBox = h('div.angebotbox');
+    const ereignisSchild = h('button.ereignisschild', { type: 'button', hidden: true, onclick: () => ereignisBlatt() });
     const rufTaste = h('button.rund.ruftaste', { type: 'button', 'aria-label': 'Reagieren', title: 'Reagieren', 'aria-expanded': 'false', html: rufBild, hidden: pa.ich == null, onclick: () => rufwahl.schalte() });
     const rufwahl = ui.rufwahl((r) => pa.rufe(r), rufTaste);
-    const box = h('div.brettbox', null, brett.el, rufTaste, rufwahl.el, wuerfel, h('div.brettfuss', null, angebotBox, hinweis));
+    const box = h('div.brettbox', null, brett.el, rufTaste, rufwahl.el, ereignisSchild, wuerfel, h('div.brettfuss', null, angebotBox, hinweis));
     const hand = h('div.hand');
     const tasten = h('div.tasten');
     const seitenplan = h('section.seitenplan', { 'aria-label': 'Bauplan' });
@@ -76,7 +77,7 @@
     function male() {
       m = NH.moeglich(s, ich() ?? -1);
       brett.zeige(s);
-      maleLeiste(); maleHand(); maleWahl(); maleTasten(); maleHinweis(); maleAngebot(); maleWuerfel(); maleLog();
+      maleLeiste(); maleHand(); maleWahl(); maleTasten(); maleHinweis(); maleAngebot(); maleWuerfel(); maleLog(); maleEreignis();
       ticker.textContent = tickerText || (s.zug ? `Runde ${Math.ceil(s.zug / s.spieler.length)}` : 'Gründung');
       el.classList.toggle('amzug', NH.wer(s).includes(ich()));
     }
@@ -152,7 +153,7 @@
         bauTaste('steg', 'Steg', figur('steg', crew, 25)), bauTaste('huette', 'Siedlung', figur('huette', crew, 33)), bauTaste('turm', 'Stadt', figur('turm', crew, 37)), bauTaste('logbuch', 'Karte', logbuchZeichen(35)),
         h('button.bautaste', { type: 'button', 'aria-disabled': m.handeln && !sperre ? null : 'true', onclick: () => (m.handeln && !sperre ? handelBlatt() : meldung(s.dran === ich() ? (s.phase === 'wurf' ? 'Handeln geht erst nach dem Würfeln.' : 'Du hast nichts zum Tauschen.') : 'Handeln kannst du nur in deinem Zug.')) }, h('i', { html: tauschBild }), h('span', null, 'Tausch')),
         h('button.knopf.haupt', { type: 'button', klasse, disabled: aus || (sperre && s.phase !== 'ende'), onclick: tun }, text));
-      if (m.module.length) tasten.append(h('div.modultasten', null, m.module.map((a) => h('button.knopf.hell.schmal', { type: 'button', disabled: sperre, onclick: () => pa.tue({ t: 'modul', m: a.m, a: a.a }) }, a.titel))));
+      if (m.module.length) tasten.append(h('div.modultasten', null, m.module.map((a) => h('button.knopf.hell.schmal', { type: 'button', disabled: sperre, onclick: () => modulAktion(a) }, a.titel))));
     }
 
     function maleHinweis() {
@@ -319,6 +320,7 @@
             for (const ec of t.felder[f].ecken) { const b = alt.ecken[ec]; if (b && e.karten?.[b.p]?.[r]) for (let n = 0; n < (b.art === 'turm' ? 2 : 1); n++) wege.push(flug(marke(r, 34), brett.punkt('feld', f), ziel(b.p, r), { verzug: 260 + 90 * i++ })); }
           }
         } else if (e.t === 'raub' && !eilig) wege.push(flug(e.rohstoff && (e.p === ich() || e.opfer === ich()) ? marke(e.rohstoff, 34) : kartenRueck, ziel(e.opfer, e.rohstoff || 'holz'), ziel(e.p, e.rohstoff || 'holz'), { dauer: 800, groesse: 30 }));
+        else if (e.t === 'modul' && e.ereignis && !e.bald && !eilig) await zeigeEreignis(e.ereignis);
         else if (e.t === 'handel' && !eilig) { let i = 0; for (const [r, n] of Object.entries(e.gib)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.p, r), ziel(e.mit, r), { verzug: 80 * i++ })); for (const [r, n] of Object.entries(e.nimm)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.mit, r), ziel(e.p, r), { verzug: 80 * i++ })); }
         else if (e.t === 'logbuch' || e.t === 'logbuchKauf' || e.t === 'kontor') { if (e.t === 'logbuch' && e.p !== ich() && !eilig) await zeigeKarte(e.art, e.p); if (e.t === 'logbuchKauf' && e.p === ich()) neueKarte(alt); }
       }
@@ -352,6 +354,43 @@
       wuerfel.classList.remove('rollt');
       await warte(170);
     }
+    /* ---------- Inselereignisse und andere Sonderregeln ---------- */
+    const ereignisStand = () => { const e = NH.inselereignis?.(s); return e && s.phase !== 'ende' ? (e.jetzt ? { ...e.jetzt, wann: 'Diese Runde' } : e.bald ? { ...e.bald, wann: 'Nächste Runde', bald: true } : null) : null; };
+    let gezeigtesEreignis = '';
+    function maleEreignis() {
+      const e = ereignisStand(), schl = e ? e.wann + e.art : '';
+      ereignisSchild.hidden = !e;
+      if (schl === gezeigtesEreignis) return;
+      gezeigtesEreignis = schl;
+      ereignisSchild.classList.toggle('bald', !!e?.bald);
+      leere(ereignisSchild, e && [h('span', { html: NH.ereignisbild(e.art) }), h('span.schildtext', null, h('small', null, e.wann), h('b', null, e.name))]);
+    }
+    function ereignisBlatt() {
+      const e = ereignisStand();
+      if (e) blatt({ titel: e.name, klasse: 'klein', inhalt: h('div.ereignis', null, h('div', { html: NH.ereignisbild(e.art) }), h('p', null, e.text), h('p.leise', null, e.bald ? 'Das gilt in der nächsten Runde, für jeden genau einen Zug lang.' : `Das gilt in dieser Runde bis ${s.spieler[(s.start + s.spieler.length - 1) % s.spieler.length].name} fertig ist.`)) });
+    }
+    async function zeigeEreignis(x) {
+      const e = NH.inselereignis?.(s)?.jetzt;
+      if (e?.art !== x.art || !el.isConnected) return; // Ansicht inzwischen verlassen
+      const k = h('div.kartenblitz.ereignisblitz', null, h('div', null, h('div', { html: NH.ereignisbild(e.art) }), h('b', null, e.name), h('p', null, e.text)));
+      document.body.append(k);
+      await warte(2600);
+      k.classList.add('weg'); setTimeout(() => k.remove(), 260);
+    }
+    /** Knopf einer Sonderregel. Beschreibt die Regel eine Wahl, wird vorher der Rohstoff ausgesucht. */
+    function modulAktion({ m: id, a }) {
+      const wahl = NH.MODULE.find((x) => x.id === id)?.aktionen?.[a]?.wahl?.(s, ich());
+      if (!wahl) return pa.tue({ t: 'modul', m: id, a });
+      let gewaehlt = null;
+      const innen = h('div');
+      offenesBlatt = blatt({ titel: wahl.titel, inhalt: (zu) => {
+        const mal = () => leere(innen, h('p', null, wahl.text), h('div.rohwahl', null, R5.map((r) => h('button', { type: 'button', 'aria-pressed': String(gewaehlt === r), disabled: !wahl.rohstoffe.includes(r), style: { '--c': G.F[r][1] }, onclick: () => { gewaehlt = r; mal(); } }, h('i', { html: marke(r, 34) }), h('b', null, NAMEN[r]), h('small', null, `du hast ${s.spieler[ich()].hand[r] || 0}`)))),
+          h('button.knopf.rot.voll', { type: 'button', disabled: !gewaehlt, onclick: () => { zu(); pa.tue({ t: 'modul', m: id, a, rohstoff: gewaehlt }); } }, gewaehlt ? wahl.knopf : 'Wähle einen Rohstoff'));
+        mal(); return innen;
+      } });
+      offenesBlatt.bleibt = () => false;
+    }
+
     /** gespielte Karte eines Mitspielers kurz groß zeigen */
     async function zeigeKarte(art, p) {
       if (!NH.karten[art]) return;

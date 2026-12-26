@@ -53,28 +53,29 @@ def steg():
 
 
 def siedlung():
-    # Hämmern, Balken setzt auf (0,42 s), Säge, letzte Nägel
-    y = leer(2.3)
-    for t, f, v in ((0, 600, .7), (.14, 640, .8), (.28, 615, .9)):
+    # Zwei Sekunden Bauzeit wie am 3D-Brett: Schläge zu den Wachstumsschüben, dazwischen die Säge, am Ende sitzt der Balken
+    y = leer(2.8)
+    dazu(y, holz(240, .4), 0, .5)
+    for t, f, v in ((.30, 600, .7), (.52, 640, .8), (.73, 615, .85), (1.38, 660, .8), (1.60, 680, .9)):
         dazu(y, hammer(f), t, v)
-    dazu(y, dumpf(88), .42, 1.1); dazu(y, holz(210, .5), .42, 1.0); dazu(y, holz(330, .4), .45, .6)
-    for i, t in enumerate((.66, .90, 1.14)):   # Sägezüge: Zähne rattern, Tonlage wechselt mit der Richtung
+    for i, t in enumerate((.86, 1.10)):   # Sägezüge: Zähne rattern, Tonlage wechselt mit der Richtung
         tt = zeit(.21)
         zahn = .55 + .45 * np.sign(np.sin(2 * np.pi * (74 if i % 2 else 88) * tt))
         zug = filt(rausch(.21), 'band', [900, 4200] if i % 2 else [1300, 5600]) * zahn * np.sin(np.pi * tt / .21) ** .8
         dazu(y, zug + .5 * formant(zug, [(620, 90, 1)]), t, .42)
-    dazu(y, hammer(660), 1.46, .75); dazu(y, hammer(680), 1.62, .9)
+    dazu(y, dumpf(88), 1.95, 1.1); dazu(y, holz(210, .5), 1.95, 1.0); dazu(y, holz(330, .4), 1.98, .6)
     return y, .9, .16
 
 
 def stadt():
-    # Meißel, schwerer Quader setzt auf (0,42 s), dann läutet die Turmglocke
-    y = leer(4.2)
-    for t, f, v in ((0, 2300, .6), (.13, 2150, .7), (.27, 2400, .8)):
+    # Meißel im selben Takt, der letzte Quader setzt auf, dann läutet die Turmglocke
+    y = leer(5.4)
+    for t, f, v in ((.30, 2300, .6), (.52, 2150, .7), (.73, 2400, .75), (1.17, 2250, .7), (1.38, 2350, .8), (1.60, 2100, .8)):
         dazu(y, stein(f), t, v); dazu(y, metall(3300, .3, .05), t, v * .18)
-    dazu(y, dumpf(62, .8), .42, 1.4); dazu(y, stein(900, .4), .42, .9)
-    dazu(y, zisch(.35, 500, 300, .3, .25), .42, .35)
-    dazu(y, glocke(392, 3.0, .9), .85, .62); dazu(y, glocke(523.3, 2.6, .8), 1.45, .5)
+    dazu(y, dumpf(70, .7), .95, .7)
+    dazu(y, dumpf(62, .8), 1.95, 1.4); dazu(y, stein(900, .4), 1.95, .9)
+    dazu(y, zisch(.35, 500, 300, .3, .25), 1.95, .35)
+    dazu(y, glocke(392, 3.0, .9), 2.20, .62); dazu(y, glocke(523.3, 2.6, .8), 2.80, .5)
     return y, 1.6, .22
 
 
