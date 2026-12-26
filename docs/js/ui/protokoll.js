@@ -29,7 +29,7 @@
         if (t.length === 1) return t[0].startsWith('du ') ? `Du erntest ${t[0].slice(3)}.` : t[0].replace(/ (?=\d)/, ' erntet ') + '.';
         return 'Ernte für ' + t.map((x) => x.replace(/^du /, 'dich ').replace(/ (?=\d)/, ' (') + ')').join(', ') + '.';
       }
-      case 'mangel': return `Im Kontor ist zu wenig ${NAMEN[e.rohstoff]}, dabei geht die Runde leer aus.`;
+      case 'mangel': return e.rest > 0 ? `Im Kontor war nur noch ${e.rest} ${NAMEN[e.rohstoff]} übrig.` : `Im Kontor ist zu wenig ${NAMEN[e.rohstoff]}, dabei geht die Runde leer aus.`;
       case 'abwurf': return `${v('verlierst', 'verliert')} ${e.n} Karten an die Raubritter.`;
       case 'nebel': return `${v('schickst', 'schickt')} die Raubritter auf ${feldName(s, e.feld)}.`;
       case 'raub': return `${v('ziehst', 'zieht')} ${wem(e.opfer)} ${e.rohstoff && (du || e.opfer === ich) ? '1 ' + NAMEN[e.rohstoff] : 'eine Karte'} ab.`;

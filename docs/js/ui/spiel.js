@@ -222,7 +222,7 @@
     /* ---------- Neue Stände mit Bewegung zeigen ---------- */
     const ziel = (p, r) => { const t = p === ich() ? (r ? roh[r] : logKarte) : leiste.querySelector(`[data-p="${p}"]`); return t ? mitte(t) : null; };
     async function zeige(neu, alt) {
-      if (neu.logNr < gesehen) { gesehen = 0; endeGezeigt = false; document.querySelector('dialog.ende')?.remove(); alt = neu; } // neue Runde am selben Tisch
+      if (neu.logNr < gesehen) { gesehen = 0; endeGezeigt = false; document.querySelectorAll('dialog.blatt').forEach((d) => d.remove()); alt = neu; } // neue Runde am selben Tisch
       const frischeLog = neu.log.filter((e) => e.nr > gesehen);
       gesehen = neu.logNr;
       const eilig = pa.s !== neu || document.hidden || ruhig();

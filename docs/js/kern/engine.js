@@ -459,6 +459,7 @@
       const note = Math.max(...luecken) - Math.min(...luecken) - 1;
       if (note < besteNote) { beste = wahl.map(x => ring[x]); besteNote = note; }
     }
+    if (!beste && menge > 1) return hafenkanten(karte, topo, ring, menge - 1, zieh);   // zu kurze Küste
     return beste || [];
   }
 
@@ -543,6 +544,12 @@
     return def;
   };
 
+  /** Beschreibung einer Logbuchkarte aus einem registrierten Modul (name, text, anzahl), sonst null. */
+  NH.logbuchkarte = function (art) {
+    const def = MODULE.find(m => m.logbuchkarten && Object.hasOwn(m.logbuchkarten, art));
+    return def ? def.logbuchkarten[art] : null;
+  };
+
   function einstellungen(def, gewaehlt) {
     const e = Object.assign({}, gewaehlt);
     const felder = def.einstellungen || {};
@@ -567,7 +574,7 @@
         if (gewaehlt[def.id]) aktiv.push({ def, basis: basisKontext(s, def, gewaehlt[def.id]) });
       }
     }
-    return { s, aktiv, eingriff: false };
+    return { s, aktiv };
   }
 
   /** Mappe zum reinen Lesen. Schreibt ein Modul beim Lesen in seinen Zustand, trifft es nur eine Kopie. */
@@ -615,12 +622,14 @@
   }
 
   function ereignis(w, name, p, zusatz) {
+    let eingriff = false;
     for (const modul of w.aktiv) {
       const e = modul.def.ereignis;
       if (!e || !e[name]) continue;
       e[name](kontext(modul, p, zusatz));
-      w.eingriff = true;
+      eingriff = true;
     }
+    if (eingriff) laengsterPruefen(w.s);                     // Module dürfen das Wegenetz ändern
   }
 
   /** Logbuchkarte eines aktiven Moduls suchen. */
@@ -657,6 +666,11 @@
 
   function punkteVon(w, p) {
     const { s } = w;
+    if (s.phase === 'ende' && !Array.isArray(s.spieler[p].logbuch)) {
+      // Nach dem Ende liegt alles offen. Eine Teilansicht kennt den Schlussstand aus dem Protokoll.
+      const sieg = s.log.find(e => e.t === 'sieg');
+      if (sieg) return klon(sieg.stand[p]);
+    }
     const teile = [];
     const zahl = {};
     for (const e of Object.keys(s.ecken)) {
@@ -775,8 +789,9 @@
   /** Mitspieler, denen p am Nebelfeld eine Karte abnehmen darf. */
   function raubOpfer(w, p) {
     const { s } = w;
+    const feld = NH.topo(s.karte).felder[s.nebel];
     const opfer = new Set();
-    for (const e of NH.topo(s.karte).felder[s.nebel].ecken) {
+    for (const e of feld ? feld.ecken : []) {
       const bau = s.ecken[e];
       if (bau && bau.p !== p && handSumme(s.spieler[bau.p].hand) > 0) opfer.add(bau.p);
     }
@@ -974,8 +989,9 @@
       const wer = Object.keys(anspruch[r]);
       const bedarf = wer.reduce((n, p) => n + anspruch[r][p], 0);
       if (bedarf > s.vorrat[r]) {
-        mangel.push(r);
-        if (wer.length > 1) continue;                        // reicht nicht für alle, also bekommt niemand
+        // Reicht nicht für alle, also bekommt niemand etwas. Ein einzelner Spieler bekommt den Rest.
+        mangel.push({ rohstoff: r, rest: wer.length > 1 ? 0 : s.vorrat[r] });
+        if (wer.length > 1) continue;
       }
       for (const p of wer) {
         const n = ausKontor(s, Number(p), { [r]: anspruch[r][p] })[r];
@@ -983,7 +999,7 @@
       }
     }
     logge(s, { p: s.dran, t: 'ertrag', karten, felder });
-    for (const rohstoff of mangel) logge(s, { p: s.dran, t: 'mangel', rohstoff });
+    for (const { rohstoff, rest } of mangel) logge(s, { p: s.dran, t: 'mangel', rohstoff, rest });
     ereignis(w, 'nachErtrag', s.dran, { ertrag: klon(karten), summe });
   }
 
@@ -1115,7 +1131,10 @@
   /** Vorschläge aktiver Module für Computergegner. Ein Modul bietet dazu an einer Aktion oder Logbuchkarte
       bot(k) an und liefert die weiteren Felder der Aktion als Objekt, true für keine Felder, sonst nichts. */
   NH.modulVorschlaege = function (s, p) {
-    const m = NH.moeglich(s, p), w = lesemappe(s), vorschlaege = [];
+    const w = lesemappe(s), vorschlaege = [];
+    const hatHinweis = def => [def.aktionen, def.logbuchkarten].some(x => Object.values(x || {}).some(y => y.bot));
+    if (!w.aktiv.some(modul => hatHinweis(modul.def))) return vorschlaege;
+    const m = NH.moeglich(s, p);
     const frage = (modul, def, aktion) => {
       const felder = def.bot && def.bot(kontext(modul, p));
       if (felder) vorschlaege.push(Object.assign(aktion, felder === true ? {} : felder));
@@ -1330,8 +1349,8 @@
       } else {
         const fremd = SPIELBAR.includes(art) ? null : modulkarte(w, art);
         if (fremd) {
-          w.eingriff = true;
           fremd.karte.spielen(kontext(fremd.modul, p), klon(a));
+          laengsterPruefen(s);
         }
       }
     },
@@ -1425,13 +1444,14 @@
     },
 
     modul(w, p, a) {
+      const { s } = w;
       const modul = w.aktiv.find(m => m.def.id === a.m);
       const aktionen = modul && modul.def.aktionen;
       const aktion = aktionen && Object.hasOwn(aktionen, a.a) ? aktionen[a.a] : null;
       if (!aktion) fehler('Diese Sonderaktion gibt es in dieser Partie nicht.', 'modul');
       if (!modulaktionErlaubt(w, modul, aktion, p)) fehler('Das geht gerade nicht.', 'modul');
-      w.eingriff = true;
       aktion.anwenden(kontext(modul, p), klon(a));
+      laengsterPruefen(s);
     },
   };
 
@@ -1449,7 +1469,6 @@
     if (a.z !== undefined && a.z !== null) einmischen(w.s, a.z);
     w.s.aktionNr += 1;
     AKTIONEN[art](w, p, a);
-    if (w.eingriff && w.s.phase !== 'ende') laengsterPruefen(w.s);   // Module dürfen das Wegenetz ändern
     siegPruefen(w);
     return w.s;
   };

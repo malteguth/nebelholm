@@ -15,6 +15,7 @@
   const NH = globalThis.NH;
   const R = NH.ROHSTOFFE;
   const A = R.length;
+  const NIE = 99;                                            // so viele Würfe gelten als unerreichbar
 
   /* ===== Spielstärken ===== */
 
@@ -22,7 +23,7 @@
     gemuetlich: {
       name: 'Gemütlich',
       weitblick: false,       // Gründung und Nebel ohne tiefere Bewertung
-      laune: 0.45,            // so stark schwanken die Bewertungen
+      laune: 0.45,            // so stark schwanken die Bewertungen von Zug zu Zug
       wuerfeJePunkt: 4,       // wie weit der Ertrag eines Baus vorausgedacht wird
       wegMax: 2,              // so viele Stege plant der Bot höchstens bis zum nächsten Bauplatz
       angebote: 1,            // höchstens so viele Handelsangebote je Zug
@@ -36,7 +37,7 @@
       wuerfeJePunkt: 8,
       wegMax: 3,
       angebote: 2,
-      angebotslust: 0.6,
+      angebotslust: 0.8,
       kartenlust: 1,
     },
   };
@@ -63,21 +64,25 @@
     }
     if (fehlt <= tausch) return 0;
 
-    // Die Lücke schrumpft stückweise linear, deshalb führt dieser Newton-Schritt in wenigen Runden ans Ziel
-    let t = 0;
-    for (let runde = 0; runde < 2 * A + 2; runde++) {
-      let luecke = 0, tempo = 0;
+    const reichtNach = t => {
+      let luecke = 0;
       for (let i = 0; i < A; i++) {
         const d = h[i] + ertrag[i] * t - kosten[i];
-        const teiler = d < 0 ? 1 : kurse[i] + 0.5;           // Tauschen geht nur in ganzen Schritten
-        luecke -= d / teiler;
-        tempo += ertrag[i] / teiler;
+        if (d < 0) luecke -= d;
+        else {
+          const ueber = d - 0.3 * (kurse[i] - 1);            // angefangene Tauschpakete nützen nur zum Teil
+          if (ueber > 0) luecke -= ueber / kurse[i];
+        }
       }
-      if (luecke < 1e-9) break;
-      if (tempo < 1e-6) return 99;
-      t += luecke / tempo;
+      return luecke <= 0;
+    };
+    let unten = 0, oben = NIE;
+    if (!reichtNach(oben)) return NIE;
+    for (let runde = 0; runde < 10; runde++) {
+      const mitte = (unten + oben) / 2;
+      if (reichtNach(mitte)) oben = mitte; else unten = mitte;
     }
-    return klemme(t, 1, 99);
+    return Math.max(1, oben);
   }
 
   /* ===== Lage ===== */
@@ -87,7 +92,10 @@
     const v = NH.sicht(s, p);
     const st = typeof stufe === 'object' && stufe ? stufe : STUFEN[stufe] || STUFEN.clever;
     const L = { v, p, st, topo: NH.topo(v.karte), m: NH.moeglich(v, p), ich: v.spieler[p] };
-    L.wuerfel = pseudozufall(v, p);
+    const insel = v.karte.felder.map(f => (f.zahl || 0) * 31 + f.land.charCodeAt(0));
+    L.wuerfel = pseudozufall(...insel, p, v.zug, v.logNr, v.angebotNr || 0);
+    // Launen gelten einen ganzen Zug lang, sonst würde der Bot mitten im Zug grundlos umschwenken
+    L.laune = (...worauf) => pseudozufall(...insel, p, v.zug, ...worauf)();
     L.hand = liste(L.ich.hand);
     L.kurse = R.map(r => L.m.kurse[r]);
     L.kosten = {};
@@ -100,12 +108,13 @@
     return L;
   }
 
-  /** Kleiner Pseudozufall aus öffentlichen Zahlen. Gleicher Spielstand, gleiche Entscheidung. */
-  function pseudozufall(v, p) {
-    let x = 0x9E3779B9 ^ Math.imul(p + 1, 0x85EBCA6B);
-    const misch = n => { x = Math.imul((x ^ n) ^ (x >>> 15), 0xC2B2AE35); x ^= x >>> 13; };
-    for (const f of v.karte.felder) misch((f.zahl || 0) * 31 + f.land.charCodeAt(0));
-    misch(v.logNr); misch(v.zug); misch(v.angebotNr || 0); misch(NH.handSumme(v.spieler[p].hand));
+  /** Kleiner Pseudozufall aus öffentlichen Zahlen. Gleiche Lage, gleiche Entscheidung. */
+  function pseudozufall(...zahlen) {
+    let x = 0x9E3779B9;
+    for (const n of zahlen) {
+      x = Math.imul((x ^ n) ^ (x >>> 15), 0xC2B2AE35);
+      x ^= x >>> 13;
+    }
     return () => {
       x = (x + 0x6D2B79F5) | 0;
       let y = Math.imul(x ^ (x >>> 15), 1 | x);
@@ -125,7 +134,7 @@
       const i = land && land.rohstoff ? R.indexOf(land.rohstoff) : -1;
       const c = chance(f.zahl);
       for (const e of topo.felder[f.i].ecken) {
-        if (land && !land.wasser) L.landecke[e] = true;
+        if (f.land !== 'meer' && !(land && land.wasser)) L.landecke[e] = true;
         if (i < 0) continue;
         L.eckErtrag[e][i] += c;
         const bau = v.ecken[e];
@@ -162,6 +171,8 @@
   }
 
   /* ===== Pläne ===== */
+
+  const PLANARTEN = ['turm', 'huette', 'laengster', 'logbuch'];
 
   /** Punkte je Wurf, die ein Ertrag auf Dauer einbringt. Vielfalt und Häfen stecken in der Wartezeit. */
   function tempo(L, ertrag, kurse) {
@@ -215,7 +226,7 @@
 
     const plan = (art, punkte, wert, preis, schritt, stege = 0) => {
       if (L.punkte[p] + punkte >= L.ziel) wert += 50;        // damit wäre die Partie gewonnen
-      if (st.laune) wert *= 1 + st.laune * (L.wuerfel() - 0.5) * 2;
+      if (st.laune) wert *= 1 + st.laune * (2 * L.laune(PLANARTEN.indexOf(art), schritt.ort || 0, stege) - 1);
       ziele.push({ art, wert, kosten: preis, schritt, stege });
     };
 
@@ -234,7 +245,7 @@
         let wert = 1 + wachstum(e, kurseMitHafen(L, L.kurse, e));
         // Wer schneller am Platz ist, schnappt ihn weg
         const naechster = Math.min(...fremde.map(w => w[e]));
-        if (weg > 0 && naechster <= weg) wert *= naechster < weg ? 0.45 : 0.7;
+        if (weg > 0 && naechster <= weg) wert *= naechster < weg ? 0.85 : 0.95;
         let schritt = { was: 'huette', ort: e };
         for (let x = e; weit[x] > 0; x = her[x].von) schritt = { was: 'steg', ort: her[x].kante };
         if (weg > 0 && !m.orte.steg.includes(schritt.ort)) continue;
@@ -247,13 +258,14 @@
     const rekord = laengsterPlan(L);
     if (rekord) plan('laengster', 2, rekord.wert, kosten.steg.map(x => x * rekord.stege), { was: 'steg', ort: rekord.kante }, rekord.stege);
 
-    // Wert einer Karte aus dem besten dauerhaft erreichbaren Punktestrom ableiten
+    // Was ist ein Wurf Wartezeit wert? So viel, wie der beste Plan von leerer Hand aus je Wurf einbringt.
+    // Daraus folgt der Wert einer Karte. Seltene Rohstoffe gibt der Bot ungern in den Tausch.
     const leer = [0, 0, 0, 0, 0];
     L.zeitwert = 0.05;
     for (const z of ziele) L.zeitwert = Math.max(L.zeitwert, Math.min(z.wert, 8) / (wartezeit(leer, z.kosten, L.ertrag, L.kurse) + 2));
     const strom = Math.max(0.25, summe(L.ertrag));
     L.kartenwert = klemme(L.zeitwert / strom, 0.05, 0.6);
-    L.restwert = L.ertrag.map(x => L.kartenwert * 0.45 * klemme(Math.sqrt(strom / A / (x + 0.02)), 0.6, 1.6));
+    L.selten = L.ertrag.map(x => klemme(Math.sqrt(strom / A / (x + 0.02)), 0.6, 1.6));
 
     if (v.stapel.anzahl > 0) {
       const { wert, sieg } = logbuchWert(L);
@@ -266,7 +278,7 @@
   /** Lohnt der Griff nach dem Längsten Steg? Sucht die kürzeste Verlängerung, die ihn einbringt. */
   function laengsterPlan(L) {
     const { v, p, m, ich, st } = L;
-    if (!m.orte.steg.length || !st.weitblick && L.wuerfel() < 0.5) return null;
+    if (!m.orte.steg.length || !st.weitblick && L.laune(5) < 0.5) return null;
     const laenge = kanten => NH.stegLaenge({ karte: v.karte, ecken: v.ecken, kanten }, p);
     const meine = laenge(v.kanten);
     const fremde = Math.max(...L.gegner.map(q => NH.stegLaenge(v, q)));
@@ -325,6 +337,7 @@
     if (v.lautestes.p !== p) {
       const fehlen = Math.max(3, v.lautestes.n + 1) - eigene;
       ruhm = fehlen > 0 ? 1.7 * 0.5 ** (fehlen - 1) : 0;
+      if (fehlen === 1 && L.punkte[p] + 2 >= L.ziel) ruhm *= 4;
     }
     const karte = L.kartenwert;
     const wert = wahrzeichen
@@ -338,16 +351,19 @@
 
   /* ===== Wert einer Hand ===== */
 
-  /** Bester erreichbarer Plan, abzüglich Wartezeit, zuzüglich übriger Karten.
-      ohne: dieser Plan ist schon erledigt. ersatz: seine Kosten haben sich geändert. */
-  function handwert(L, h, ohne, ersatz) {
+  /** Bester erreichbarer Plan abzüglich Wartezeit. Übrige Karten zählen bewusst nichts, sonst hortet der Bot.
+        ohne     dieser Plan ist schon erledigt
+        ersatz   der Plan aus „ohne“ bleibt, kostet aber nur noch so viel
+        vertagt  auch Bezahlbares muss bis zum nächsten eigenen Zug warten */
+  function handwert(L, h, { ohne, ersatz, vertagt } = {}) {
+    const runde = L.v.spieler.length;                        // so viele Würfe bis zum nächsten eigenen Zug
     let beste = 0;
     for (const plan of plaene(L)) {
       const kosten = plan === ohne ? ersatz : plan.kosten;
       if (!kosten) continue;
-      let wert = plan.wert - L.zeitwert * wartezeit(h, kosten, L.ertrag, L.kurse);
-      for (let i = 0; i < A; i++) if (h[i] > kosten[i]) wert += (h[i] - kosten[i]) * L.restwert[i];
-      if (wert > beste) beste = wert;
+      let t = wartezeit(h, kosten, L.ertrag, L.kurse);
+      if (t > 0 || vertagt) t = Math.max(t, runde);
+      beste = Math.max(beste, plan.wert - L.zeitwert * t);
     }
     return beste;
   }
@@ -357,7 +373,7 @@
     const n = summe(h), grenze = L.v.opt.abwurfGrenze;
     if (n <= grenze) return 0;
     const sieben = 1 - (5 / 6) ** L.v.spieler.length;
-    return sieben * Math.floor(n / 2) * L.kartenwert * 0.9;
+    return sieben * Math.floor(n / 2) * L.kartenwert * 1.6;
   }
 
   /** Kosten bezahlen, notfalls mit Tauschen im Kontor. Liefert die Hand danach und die nötigen Tauschgeschäfte. */
@@ -371,7 +387,7 @@
         let gib = -1, beste = Infinity;
         for (let i = 0; i < A; i++) {
           if (rest[i] < L.kurse[i]) continue;
-          const preis = L.kurse[i] * L.restwert[i];
+          const preis = L.kurse[i] * L.selten[i];
           if (preis < beste) { beste = preis; gib = i; }
         }
         if (gib < 0) return null;
@@ -393,16 +409,17 @@
   /** Beste bezahlbare Verbesserung gegenüber dem Abwarten, sonst null. */
   function bauschritt(L) {
     const { hand } = L;
-    let beste = null, besterWert = handwert(L, hand) - risiko(L, hand) + 0.01;
+    let beste = null, besterWert = handwert(L, hand, { vertagt: true }) - risiko(L, hand) + 0.01;
     for (const plan of plaene(L)) {
       const zahlung = bezahlen(L, hand, plan.kosten);
       if (zahlung) {
-        const wert = plan.wert + handwert(L, zahlung.rest, plan) - risiko(L, zahlung.rest);
+        const wert = plan.wert + handwert(L, zahlung.rest, { ohne: plan }) - risiko(L, zahlung.rest);
         if (wert > besterWert) { besterWert = wert; beste = { plan, zahlung }; }
       } else if (plan.stege && reicht(hand, L.kosten.steg)) {
         // Der Weg ist das Ziel: schon einmal den ersten Steg legen, wenn das keinen besseren Plan aufhält
         const danach = plus(hand, L.kosten.steg, -1);
-        const wert = handwert(L, danach, plan, plus(plan.kosten, L.kosten.steg, -1)) - risiko(L, danach) + 0.04;
+        const ersatz = plus(plan.kosten, L.kosten.steg, -1);
+        const wert = handwert(L, danach, { ohne: plan, ersatz }) - risiko(L, danach) + 0.4;
         if (wert > besterWert) { besterWert = wert; beste = { plan }; }
       }
     }
@@ -416,13 +433,13 @@
   function handVerkleinern(L) {
     const { hand, v, p } = L;
     if (!risiko(L, hand)) return null;
-    let beste = null, besterWert = handwert(L, hand) - risiko(L, hand) + 0.02;
+    let beste = null, besterWert = handwert(L, hand, { vertagt: true }) - risiko(L, hand) + 0.02;
     for (let gib = 0; gib < A; gib++) {
       if (hand[gib] < L.kurse[gib] || L.kurse[gib] < 2) continue;
       for (let nimm = 0; nimm < A; nimm++) {
         if (nimm === gib || v.vorrat[R[nimm]] < 1) continue;
         const danach = plus(plus(hand, einer(gib), -L.kurse[gib]), einer(nimm));
-        const wert = handwert(L, danach) - risiko(L, danach);
+        const wert = handwert(L, danach, { vertagt: true }) - risiko(L, danach);
         if (wert > besterWert) { besterWert = wert; beste = { t: 'kontor', p, gib: R[gib], nimm: R[nimm] }; }
       }
     }
@@ -475,30 +492,35 @@
   function angebotMachen(L) {
     const { v, p, hand, st } = L;
     const schon = v.angebotNr || 0;
-    if (!L.m.handeln || schon >= st.angebote) return null;
-    if (L.wuerfel() > st.angebotslust * (schon ? 0.6 : 1)) return null;
+    if (!L.m.handeln || schon >= st.angebote || L.laune(6) > st.angebotslust) return null;
     const partner = L.gegner.filter(q => v.spieler[q].hand.anzahl > 0 && !kurzVorSieg(L, q));
     if (!partner.length) return null;
 
     const haende = vermuteteHaende(L);
     const jetzt = handwert(L, hand);
-    let beste = null, besteNote = 0;
+    const moeglich = [];
     for (let nimm = 0; nimm < A; nimm++) {
-      // Wahrscheinlichkeit, dass überhaupt jemand die gesuchte Karte hat
-      const keiner = partner.reduce((n, q) => n * (1 - klemme(haende[q][nimm], 0, 0.95)), 1);
-      if (keiner > 0.8) continue;
       for (let gib = 0; gib < A; gib++) {
-        if (gib === nimm) continue;
+        if (gib === nimm || !hand[gib]) continue;
+        // Zusagen wird, wer die gesuchte Karte übrig und die gebotene kaum selbst hat
+        const niemand = partner.reduce((n, q) => {
+          const hat = klemme(haende[q][nimm] * 0.7, 0, 0.95);
+          const will = klemme(1.1 - 0.5 * haende[q][gib] - 2 * L.ertraege[q][gib], 0.05, 1);
+          return n * (1 - hat * will);
+        }, 1);
         for (let menge = 1; menge <= Math.min(2, L.kurse[gib] - 1, hand[gib]); menge++) {
           const gewinn = handwert(L, plus(plus(hand, einer(gib), -menge), einer(nimm))) - jetzt;
           if (gewinn < 1.5 * L.kartenwert + 0.05) continue;
-          const interesse = Math.max(...partner.map(q => 1 / (1 + haende[q][gib] + 6 * L.ertraege[q][gib])));
-          const note = gewinn * (1 - keiner) * (0.35 + interesse) * (menge > 1 ? (schon ? 1.3 : 0.7) : 1);
-          if (note > besteNote) { besteNote = note; beste = { gib: { [R[gib]]: menge }, nimm: { [R[nimm]]: 1 } }; }
+          const zusage = 1 - niemand ** (menge > 1 ? 1.5 : 1);
+          if (zusage > 0.15) moeglich.push({ gib, nimm, menge, note: gewinn * zusage * (menge > 1 ? 0.7 : 1) });
         }
       }
     }
-    return beste && { t: 'angebot', p, gib: beste.gib, nimm: beste.nimm };
+    moeglich.sort((x, y) => y.note - x.note);
+    let wahl = moeglich[0];
+    // Nach einer Absage nicht dasselbe noch einmal, sondern mehr bieten oder etwas anderes suchen
+    if (schon && wahl) wahl = moeglich.find(x => x.nimm !== wahl.nimm || x.gib === wahl.gib && x.menge > wahl.menge);
+    return wahl ? { t: 'angebot', p, gib: { [R[wahl.gib]]: wahl.menge }, nimm: { [R[wahl.nimm]]: 1 } } : null;
   }
 
   /** Eigenes offenes Angebot abschließen, zurückziehen oder (null) noch auf Antworten warten. */
@@ -519,8 +541,8 @@
   function logbuchkarteSpielen(L) {
     const { m, p, st, v, hand } = L;
     const darf = art => m.logbuch[art];
-    if (!['nebelhorn', 'bautrupp', 'strandgut', 'strandvogt'].some(darf)) return null;
-    if (st.kartenlust < 1 && L.wuerfel() > st.kartenlust) return null;
+    if (!Object.keys(v.spieler[p].gespielt).some(darf)) return null;
+    if (L.laune(7) > st.kartenlust) return null;
     plaene(L);
 
     // Mit dem Horn sofort die Auszeichnung oder den Sieg holen
@@ -545,7 +567,7 @@
         const gespart = Math.min(stege, plan.stege);
         if (!gespart) continue;
         const kosten = plus(plan.kosten, L.kosten.steg, -gespart);
-        beste = Math.max(beste, handwert(L, hand, plan, kosten) - jetzt + (gespart - stege) * L.kartenwert * 0.5);
+        beste = Math.max(beste, handwert(L, hand, { ohne: plan, ersatz: kosten }) - jetzt + (gespart - stege) * L.kartenwert * 0.5);
       }
       wahl.push({ wert: beste, felder: { art: 'bautrupp' }, schwelle: 1.5 * L.kartenwert });
     }
@@ -713,7 +735,7 @@
     let beste = null, besterWert = 0;
     for (const plan of plaene(L)) {
       if (!plan.stege || !m.frei.includes(plan.schritt.ort)) continue;
-      const wert = handwert(L, L.hand, plan, plus(plan.kosten, L.kosten.steg, -1)) + 0.1 * plan.wert;
+      const wert = handwert(L, L.hand, { ohne: plan, ersatz: plus(plan.kosten, L.kosten.steg, -1) }) + 0.1 * plan.wert;
       if (wert > besterWert) { besterWert = wert; beste = plan.schritt.ort; }
     }
     if (beste === null) {
