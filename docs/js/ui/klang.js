@@ -7,7 +7,7 @@
   const { h, merk, blatt, sym, leere } = NH.ui;
   const reserve = NH.ui.ton;
   const PFAD = 'klang/';
-  const DATEIEN = ['wurf', 'steg', 'siedlung', 'stadt', 'ritt', 'kampf', 'raub', 'abwurf', 'ernte_holz', 'ernte_lehm', 'ernte_schafe', 'ernte_stroh', 'ernte_stein', 'handel', 'kontor', 'karte', 'tippen', 'sturmhorn', 'dran', 'angebot', 'orden', 'sieg', 'nein', 'wal', 'moewen'];
+  const DATEIEN = ['wurf', 'steg', 'siedlung', 'stadt', 'ritt', 'kampf', 'raub', 'abwurf', 'ernte_holz', 'ernte_lehm', 'ernte_schafe', 'ernte_stroh', 'ernte_stein', 'handel', 'kontor', 'karte', 'tippen', 'sturmhorn', 'dran', 'angebot', 'orden', 'sieg', 'nein', 'wal', 'moewen', 'rakete', 'feuerwerk', 'ruf'];
   const NAME = { zug: 'dran', bau: 'siedlung', nebel: 'kampf', ertrag: 'karte' };           // Namen aus basis.js
   const RESERVE = { dran: 'zug', steg: 'bau', siedlung: 'bau', stadt: 'bau', kampf: 'nebel', sturmhorn: 'nebel', handel: 'karte', kontor: 'karte', tippen: 'karte', raub: 'karte', orden: 'sieg' };
 
@@ -129,6 +129,7 @@
     if (!ctx || !wahl.an) return;
     if (art === 'zug') return klinge('dran', { streu: 0, warte: document.hidden ? 0 : Math.min(3.5, Math.max(0, belegt - ctx.currentTime)) });
     if (art === 'sieg') musik.ducke(7, 0);
+    if (art === 'feuerwerk') return klinge(art, { streu: 0.22, laut: 0.45 + Math.random() * 0.55 }); // viele kurz hintereinander, keines wie das andere
     klinge(art, { streu: art === 'sieg' ? 0 : 0.04 });
   };
 

@@ -264,10 +264,37 @@ def moewen():
     return filt(y, 'low', 5200), 1.9, .5
 
 
+def rakete():
+    # Zischen, das 0,7 s lang steigt
+    t = zeit(.75)
+    y = zisch(.75, 900, 4200, .6, .32)
+    pfiff = np.sin(2 * np.pi * np.cumsum(700 + 1500 * (t / .75) ** 1.4 + 25 * np.sin(2 * np.pi * 23 * t)) / SR)
+    return y + .10 * pfiff * np.sin(np.pi * t / .75) ** 1.5, .7, .15
+
+
+def feuerwerk():
+    # Weicher Knall in der Höhe, danach Knistern
+    y = leer(1.5)
+    dazu(y, dumpf(68, .8), 0, 1.0)
+    dazu(y, filt(rausch(.5), 'low', 900) * np.exp(-zeit(.5) / .07) * np.clip(zeit(.5) / .004, 0, 1), 0, .9)
+    for _ in range(45):
+        t = .12 + rng.beta(1.3, 2.6) * 1.1
+        dazu(y, filt(rausch(.02), 'band', [2200, 8500]) * np.exp(-zeit(.02) / .003), t, rng.uniform(.08, .35) * (1.3 - t))
+    return y, 1.6, .3
+
+
+def ruf():
+    # Kleiner heller Ton bei einer Reaktion
+    y = leer(.7)
+    dazu(y, saite(hz('E5'), .6, .6), 0, .6); dazu(y, saite(hz('B5'), .6, .6), .07, .8)
+    return y, .6, .14
+
+
 # Name: (Funktion, Lautheit in dB)
 KLAENGE = dict(wurf=-21, steg=-20, siedlung=-19, stadt=-18, ritt=-18, kampf=-17, raub=-23, abwurf=-23, ernte_holz=-22, ernte_lehm=-22,
                ernte_schafe=-22, ernte_stroh=-25, ernte_stein=-23, handel=-23, kontor=-24, karte=-27, tippen=-30, sturmhorn=-17, dran=-21,
-               angebot=-21, orden=-20, sieg=-16, nein=-27, wal=-27, moewen=-27)
+               angebot=-21, orden=-20, sieg=-16, nein=-27, wal=-27, moewen=-27,
+               rakete=-28, feuerwerk=-25, ruf=-25)
 
 if __name__ == '__main__':
     ZIEL.mkdir(parents=True, exist_ok=True)
