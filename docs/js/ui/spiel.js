@@ -40,7 +40,7 @@
     const kopf = h('header.spielkopf', null,
       h('button.rund', { type: 'button', 'aria-label': 'Menü', html: sym.menue, onclick: menue }),
       ticker, tonTaste,
-      h('button.rund.nur-schmal', { type: 'button', 'aria-label': 'Protokoll', html: sym.uhr, onclick: () => blatt({ titel: 'Protokoll', inhalt: protokollListe() }) }));
+      h('button.rund.plantaste.nur-schmal', { type: 'button', 'aria-label': 'Bauplan', title: 'Bauplan', html: planBild, onclick: () => bauplanBlatt() }));
     const leiste = h('div.spielerleiste');
     const wuerfel = h('button.wuerfel', { type: 'button', 'aria-label': 'Würfeln', onclick: () => { if (m?.wuerfeln && !sperre) haupt(); } });
     const hinweis = h('div.hinweis', { 'aria-live': 'polite' });
@@ -48,8 +48,9 @@
     const box = h('div.brettbox', null, brett.el, wuerfel, h('div.brettfuss', null, angebotBox, hinweis));
     const hand = h('div.hand');
     const tasten = h('div.tasten');
-    const seitenlog = h('section.seitenlog', { 'aria-label': 'Protokoll' });
-    const el = h('main.spiel', null, kopf, leiste, box, h('div.unten', null, hand, tasten), seitenlog);
+    const seitenplan = h('section.seitenplan', { 'aria-label': 'Bauplan' });
+    let planFenster = null, logFenster = null; // offene Blätter, die mit dem Spielstand mitlaufen
+    const el = h('main.spiel', null, kopf, leiste, box, h('div.unten', null, hand, tasten), seitenplan);
 
     /* feste Teile der Hand: bleiben stehen, damit Karten dorthin fliegen können */
     const roh = {};
@@ -64,6 +65,7 @@
     const ich = () => pa.ich;
     const bot = (p) => s.spieler[p].typ === 'bot';
     const anz = (l) => (Array.isArray(l) ? l.length : l?.anzahl || 0); // fremde Karten kommen online nur als Anzahl
+    const namen = (l) => { const t = l.map((p) => s.spieler[p].name); return t.length < 2 ? t.join('') : t.slice(0, -1).join(', ') + ' und ' + t[t.length - 1]; };
     const summe = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
     const maleTon = () => { tonTaste.innerHTML = ton.an ? sym.ton : sym.stumm; tonTaste.setAttribute('aria-label', ton.an ? 'Ton ausschalten' : 'Ton einschalten'); };
 
@@ -127,6 +129,7 @@
     }
 
     function maleTasten() {
+      maleBauplan();
       const crew = s.spieler[ich()]?.crew;
       tasten.hidden = !crew;
       if (!crew) return;
@@ -156,6 +159,7 @@
       else if (ich() == null) t = `Du schaust zu, ${name} ist dran`;
       else if (m.abwerfen) t = `Die Raubritter nehmen dir ${m.abwerfen} Karten. Tipp an, was du abgibst.`;
       else if (s.phase === 'abwurf') t = `${NH.wer(s).map((p) => s.spieler[p].name).join(' und ')} ${NH.wer(s).length > 1 ? 'geben' : 'gibt'} Karten ab`;
+      else if (!dran && s.angebot?.an && !NH.gefragt(s, ich())) t = `${name} fragt ${namen(s.angebot.an)} nach einem Tausch`;
       else if (!dran) t = s.phase === 'gruendung' ? `${name} gründet` : `${name} ist dran`;
       else if (m.gruendung === 'huette') t = s.gruendung.i < s.spieler.length ? 'Setz deine erste Siedlung auf eine Ecke' : 'Setz deine zweite Siedlung, sie bringt gleich Rohstoffe';
       else if (m.gruendung === 'steg') t = 'Leg einen Steg an deine neue Siedlung';
@@ -180,22 +184,22 @@
       const von = s.spieler[a.von];
       const kopfZeile = (titel) => h('div.angebotkopf', null, h('i', { html: wappen(von.crew, 26) }), h('b', null, titel));
       const tausch = (l, g1, r, g2) => h('div.tauschzeile', null, h('span', null, h('small', null, l), mengeZeichen(g1, 24)), h('i', { html: sym.tausch }), h('span', null, h('small', null, r), mengeZeichen(g2, 24)));
-      if (a.von === ich()) {
-        leere(angebotBox, h('div.angebot', null, kopfZeile('Dein Angebot'), tausch('Du gibst', a.gib, 'Du bekommst', a.nimm),
+      // Wer an diesem Gerät antworten darf. Reihum an einem Gerät antworten erst alle gefragten Menschen, danach sieht der Anbieter das Ergebnis.
+      const platz = pa.reihum ? pa.menschen.find((p) => NH.moeglich(s, p).antworten) : m.antworten ? ich() : null;
+      if (a.von === ich() && platz == null) {
+        leere(angebotBox, h('div.angebot', null, kopfZeile(a.an ? `Dein Angebot an ${namen(a.an)}` : 'Dein Angebot'), tausch('Du gibst', a.gib, 'Du bekommst', a.nimm),
           h('div.antworten', null, s.spieler.map((q, p) => {
-            if (p === a.von) return null;
+            if (!NH.gefragt(s, p)) return null;
             const w = a.antworten[p];
             return w === true ? h('button.knopf.rot.schmal', { type: 'button', onclick: () => pa.tue({ t: 'handeln', mit: p }) }, `Mit ${q.name} tauschen`) : h('span.antwort', { klasse: w === false ? 'nein' : '' }, h('i', { html: wappen(q.crew, 22) }), w === false ? 'lehnt ab' : 'überlegt …');
           })),
           h('button.textknopf', { type: 'button', onclick: () => pa.tue({ t: 'angebotWeg' }) }, 'Angebot zurückziehen')));
         return;
       }
-      // Wer an diesem Gerät antworten darf
-      const platz = pa.reihum ? pa.menschen.find((p) => NH.moeglich(s, p).antworten) : m.antworten ? ich() : null;
       if (platz == null) return leere(angebotBox);
       const q = s.spieler[platz];
       const kann = Object.entries(a.nimm).every(([r, n]) => (q.hand[r] || 0) >= n);
-      const marke1 = JSON.stringify([a.von, a.gib, a.nimm]);
+      const marke1 = JSON.stringify(a.an ? [a.von, a.gib, a.nimm, a.an] : [a.von, a.gib, a.nimm]);
       const antworte = (ja) => pa.tue({ t: 'antwort', p: platz, ja }, marke1);
       leere(angebotBox, h('div.angebot', null, kopfZeile(pa.reihum ? `${von.name} fragt ${q.name}` : `${von.name} möchte tauschen`), tausch('Du bekommst', a.gib, 'Du gibst', a.nimm),
         h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => antworte(false) }, 'Ablehnen'),
@@ -217,7 +221,42 @@
     function protokollListe() {
       return h('ol.protokoll', null, s.log.slice().reverse().map((e) => { const t = satz(e, s, ich()); return t && h('li', { klasse: e.t === 'wurf' ? 'zugbeginn' : '' }, e.p != null && h('i', { html: wappen(s.spieler[e.p].crew, 22) }), h('span', null, t)); }));
     }
-    function maleLog() { if (getComputedStyle(seitenlog).display !== 'none') leere(seitenlog, h('h2', null, 'Protokoll'), protokollListe()); }
+    function maleLog() { if (logFenster?.offen()) leere(logFenster.el.querySelector('.blatt-inhalt'), protokollListe()); }
+    function protokollBlatt() { logFenster = blatt({ titel: 'Protokoll', inhalt: protokollListe() }); }
+
+    /* ---------- Bauplan: rechts am großen Bildschirm, als Blatt am Handy ---------- */
+    const PLAN = [['steg', 'Steg', 'verbindet deine Bauten', 26], ['huette', 'Siedlung', '1 Punkt', 38], ['turm', 'Stadt', '2 Punkte, ersetzt eine Siedlung', 46], ['logbuch', 'Logbuchkarte', 'Aktion oder Wahrzeichen', 40]];
+    const fehltFuer = (was) => { const q = s.spieler[ich()]; return Object.fromEntries(Object.entries(NH.kosten(s, ich(), was)).map(([r, n]) => [r, Math.max(0, n - (q.hand[r] || 0))]).filter(([, n]) => n)); };
+    function planStand(was) {
+      const q = s.spieler[ich()], fehlt = fehltFuer(was);
+      if (was === 'logbuch' ? m.logbuchKaufen : m.bauen[was]) return bauModus === was ? 'Wähle den Platz auf der Karte' : was === 'logbuch' ? 'Jetzt kaufen' : 'Jetzt bauen';
+      if (was !== 'logbuch' && !q.vorrat[was]) return 'Nichts mehr im Vorrat';
+      if (was === 'logbuch' && !anz(s.stapel)) return 'Der Stapel ist leer';
+      if (summe(fehlt)) return `Es ${summe(fehlt) > 1 ? 'fehlen' : 'fehlt'} ${mengeText(fehlt)}`;
+      if (s.dran !== ich()) return 'Karten beisammen, warte auf deinen Zug';
+      if (s.phase === 'wurf') return 'Karten beisammen, würfle zuerst';
+      if (s.phase !== 'zug') return 'Gerade nicht möglich';
+      return was === 'turm' ? 'Dafür brauchst du zuerst eine Siedlung' : 'Gerade ist kein Platz frei';
+    }
+    function bauplanListe(danach) {
+      const q = s.spieler[ich()], crew = q?.crew || s.spieler[0].crew;
+      return h('div.planliste', null, PLAN.map(([was, name, nutzen, gross]) => {
+        const kosten = q ? NH.kosten(s, ich(), was) : NH.KOSTEN[was];
+        const geht = q && !sperre && (was === 'logbuch' ? m.logbuchKaufen : m.bauen[was]);
+        const steine = Object.entries(kosten).flatMap(([r, n]) => Array.from({ length: n }, (_, i) => h('i', { klasse: q && (q.hand[r] || 0) <= i ? 'fehlt' : '', title: NAMEN[r], html: marke(r, 24) })));
+        return h('button.planzeile', { type: 'button', klasse: geht ? 'geht' : '', 'aria-disabled': geht ? null : 'true', 'aria-pressed': bauModus === was ? 'true' : null, 'aria-label': `${name}, kostet ${mengeText(kosten)}, ${nutzen}${q ? '. ' + planStand(was) : ''}`, onclick: () => { if (geht) { danach?.(); baue(was); } } },
+          h('span.planbild', { html: was === 'logbuch' ? logbuchZeichen(gross) : figur(was, crew, gross) }),
+          h('span.plantext', null, h('span.plankopf', null, h('b', null, name), h('small', null, nutzen)), h('span.plankosten', null, steine), q && h('span.planstand', null, planStand(was))));
+      }));
+    }
+    function maleBauplan() {
+      if (!m) return;
+      if (getComputedStyle(seitenplan).display !== 'none') leere(seitenplan, h('h2', null, 'Bauplan'), bauplanListe());
+      if (planFenster?.offen()) leere(planFenster.el.querySelector('.blatt-inhalt'), bauplanListe(planFenster.zu));
+    }
+    function bauplanBlatt() { planFenster = blatt({ titel: 'Bauplan', klasse: 'klein', inhalt: (zu) => bauplanListe(zu) }); }
+    const breit = matchMedia('(min-width:1000px)');
+    breit.addEventListener('change', maleBauplan);
 
     /* ---------- Neue Stände mit Bewegung zeigen ---------- */
     const ziel = (p, r) => { const t = p === ich() ? (r ? roh[r] : logKarte) : leiste.querySelector(`[data-p="${p}"]`); return t ? mitte(t) : null; };
@@ -325,8 +364,7 @@
     }
     function warumNicht(was) {
       const q = s.spieler[ich()], name = was === 'logbuch' ? 'eine Logbuchkarte' : { steg: 'einen Steg', huette: 'eine Siedlung', turm: 'eine Stadt' }[was];
-      const k = NH.kosten(s, ich(), was);
-      const fehlt = Object.fromEntries(Object.entries(k).map(([r, n]) => [r, Math.max(0, n - (q.hand[r] || 0))]).filter(([, n]) => n));
+      const fehlt = fehltFuer(was);
       if (summe(fehlt)) return meldung(`Für ${name} fehlt dir ${mengeText(fehlt)}.`);
       if (s.dran !== ich()) return meldung('Bauen kannst du nur in deinem Zug.');
       if (s.phase === 'wurf') return meldung('Würfle zuerst.');
@@ -360,6 +398,7 @@
       const w = NH.wer(s).filter((p) => pa.menschen.includes(p));
       if (!w.length || w.includes(pa.ich) || decke) return;
       const p = w[0], q = s.spieler[p];
+      planFenster?.zu(); // zeigt, was dem bisherigen Spieler fehlt
       decke = h('div.decke', { style: { '--crew': G.crews[q.crew].farbe } }, h('div', null, h('i', { html: wappen(q.crew, 96) }), h('h2', null, `Gib das Gerät an ${q.name}`), h('p', null, 'Die Handkarten bleiben bis dahin verdeckt.'), h('button.knopf.rot', { type: 'button', onclick: () => { decke.remove(); decke = null; pa.ich = p; abgabe = {}; male(); } }, `Ich bin ${q.name}`)));
       el.append(decke);
       decke.querySelector('button').focus();
@@ -368,8 +407,9 @@
 
     /* ---------- Dialoge ---------- */
     const imZug = () => s.dran === ich() && s.phase === 'zug';
-    function handelBlatt(vorwahl) {
-      let art = merk.lies('handel', 'kontor');
+    function handelBlatt(vorwahl, partner) {
+      let art = partner != null ? 'leute' : merk.lies('handel', 'kontor');
+      let an = partner != null ? [partner] : []; // leer = alle
       if (vorwahl) art = 'kontor';
       const q = () => s.spieler[ich()].hand;
       let gib = vorwahl && q()[vorwahl] >= m.kurse[vorwahl] ? vorwahl : null, nimm = null;
@@ -387,8 +427,13 @@
         } else {
           const zeile = (o, grenze) => h('div.rohwahl.zaehler', null, R5.map((r) => { const n = o[r] || 0, max = grenze(r); return h('div', null, h('button.plus', { type: 'button', 'aria-label': `${NAMEN[r]} mehr`, disabled: n >= max, onclick: () => { o[r] = n + 1; mal(); } }, h('i', { html: marke(r, 34) }), h('b', null, String(n))), h('button.minus', { type: 'button', 'aria-label': `${NAMEN[r]} weniger`, disabled: !n, onclick: () => { o[r] = n - 1; mal(); } }, h('i', { html: sym.minus }))); }));
           const ok = summe(g1) && summe(n1);
-          leere(innen, reiter, h('h3', null, 'Du gibst'), zeile(g1, (r) => (n1[r] ? 0 : q()[r] || 0)), h('h3', null, 'Du möchtest'), zeile(n1, (r) => (g1[r] ? 0 : 9)),
-            h('button.knopf.rot.voll', { type: 'button', disabled: !ok, onclick: async () => { const a = { t: 'angebot', gib: rein(g1), nimm: rein(n1) }; fertig(); await pa.tue(a); } }, ok ? 'Allen anbieten' : 'Beide Seiten brauchen etwas'));
+          const andere = s.spieler.map((_, p) => p).filter((p) => p !== ich());
+          const chip = (gewaehlt, tun, aus, ...inhalt) => h('button.partner', { type: 'button', 'aria-pressed': String(gewaehlt), disabled: aus, onclick: () => { tun(); mal(); } }, inhalt);
+          const wen = andere.length > 1 && [h('h3', null, 'Wen fragst du?'), h('div.partnerwahl', null,
+            chip(!an.length, () => { an = []; }, false, h('i', { html: sym.leute }), h('span', null, 'Alle')),
+            andere.map((p) => { const q2 = s.spieler[p], n = NH.handSumme(q2.hand); return chip(an.includes(p), () => { an = an.includes(p) ? an.filter((x) => x !== p) : [...an, p].sort(); if (an.length === andere.length) an = []; }, !n, h('i', { html: wappen(q2.crew, 26) }), h('span', null, q2.name, h('small', null, n === 1 ? '1 Karte' : `${n || 'keine'} Karten`))); }))];
+          leere(innen, reiter, wen, h('h3', null, 'Du gibst'), zeile(g1, (r) => (n1[r] ? 0 : q()[r] || 0)), h('h3', null, 'Du möchtest'), zeile(n1, (r) => (g1[r] ? 0 : 9)),
+            h('button.knopf.rot.voll', { type: 'button', disabled: !ok, onclick: async () => { const a = { t: 'angebot', gib: rein(g1), nimm: rein(n1), ...(an.length && { an }) }; fertig(); await pa.tue(a); } }, ok ? (an.length ? `${namen(an)} anbieten` : andere.length > 1 ? 'Allen anbieten' : 'Anbieten') : 'Beide Seiten brauchen etwas'));
         }
       };
       const rein = (o) => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
@@ -440,7 +485,7 @@
       const t = NH.topo(s.karte);
       const haefen = [...new Set((s.karte.haefen || []).filter((hf) => [t.kanten[hf.kante].a, t.kanten[hf.kante].b].some((e) => s.ecken[e]?.p === p)).map((hf) => hf.art))];
       const zahlen = [['Rohstoffkarten', NH.handSumme(q.hand)], ['Logbuchkarten', anz(q.logbuch)], ['Gespielte Sturmhörner', q.gespielt.nebelhorn || 0], ['Längster eigener Steg', NH.stegLaenge(s, p)], ['Noch im Vorrat', `${q.vorrat.steg} Stege, ${q.vorrat.huette} Siedlungen, ${q.vorrat.turm} Städte`]];
-      blatt({ titel: q.name, klasse: 'klein', inhalt: h('div.steckbrief', null,
+      blatt({ titel: q.name, klasse: 'klein', fuss: p !== ich() && m.handeln && !sperre && NH.handSumme(q.hand) ? (zu) => h('button.knopf.rot', { type: 'button', onclick: () => { zu(); if (m.handeln && !sperre) handelBlatt(null, p); } }, 'Tausch anbieten') : null, inhalt: h('div.steckbrief', null,
         h('div.steckkopf', { style: { '--crew': G.crews[q.crew].farbe } }, h('i', { html: wappen(q.crew, 62) }), h('div', null, h('b', null, `${offen ? pk.gesamt : pk.offen} Punkte`), h('small', null, q.typ === 'bot' ? 'Computergegner' : `Mannschaft ${G.crews[q.crew].name}`))),
         h('dl', null, teile.map((x) => [h('dt', null, GR[x.grund] || x.name || x.grund), h('dd', null, String(x.n))]), zahlen.map(([a, b]) => [h('dt', null, a), h('dd', null, String(b))]),
           haefen.length ? [h('dt', null, 'Häfen'), h('dd', null, haefen.map((a) => (a === 'alle' ? '3:1' : `${NAMEN[a]} 2:1`)).join(', '))] : null)) });
@@ -448,7 +493,7 @@
 
     function menue() {
       const b = blatt({ titel: 'Partie', klasse: 'klein', inhalt: (zu) => h('div.menueliste', null,
-        h('button', { type: 'button', onclick: () => { zu(); blatt({ titel: 'Bauplan', klasse: 'klein kartenfenster', inhalt: h('div.einzelkarte', { html: NH.karte('bauplan') }) }); } }, h('i', { html: sym.karten }), 'Bauplan zeigen'),
+        h('button', { type: 'button', onclick: () => { zu(); protokollBlatt(); } }, h('i', { html: sym.uhr }), 'Protokoll ansehen'),
         h('button', { type: 'button', onclick: () => { zu(); blatt({ titel: 'Regeln', klasse: 'hoch', inhalt: ui.regeln().querySelector('.regelseite') }); } }, h('i', { html: sym.buch }), 'Regeln nachlesen'),
         s.spieler.some((q) => q.typ === 'bot') && h('button', { type: 'button', onclick: () => { pa.tempo = pa.tempo === 'schnell' ? 'normal' : 'schnell'; merk.schreib('tempo', pa.tempo); zu(); meldung(pa.tempo === 'schnell' ? 'Die Computer ziehen jetzt schneller.' : 'Die Computer lassen sich wieder Zeit.'); } }, h('i', { html: sym.blitz }), pa.tempo === 'schnell' ? 'Computer langsamer' : 'Computer schneller'),
         pa.modus === 'online' && pa.wirt && pa.menschen.length > 1 && h('button', { type: 'button', onclick: () => { zu(); platzVergeben(); } }, h('i', { html: sym.geraet }), 'Mitspieler hat neues Gerät'),
@@ -482,13 +527,14 @@
       /** Antwort des Servers steht aus: Eingaben sperren, nach kurzer Zeit sichtbar machen */
       wartet: (ja) => { clearTimeout(warteUhr); sperre = ja; if (ja) warteUhr = setTimeout(() => el.classList.add('sendet'), 260); else el.classList.remove('sendet'); if (m) { maleWahl(); maleTasten(); } },
     };
-    ui.aufraeumen = () => { offenesBlatt?.zu(); pa.schliesse(); if (ui.partie.aktiv === pa) ui.partie.aktiv = null; };
+    ui.aufraeumen = () => { breit.removeEventListener('change', maleBauplan); offenesBlatt?.zu(); planFenster?.zu(); logFenster?.zu(); pa.schliesse(); if (ui.partie.aktiv === pa) ui.partie.aktiv = null; };
     maleTon();
     tickerText = '';
     requestAnimationFrame(() => { male(); if (pa.reihum) { const w = NH.wer(s).filter((p) => pa.menschen.includes(p)); if (w.length && !w.includes(pa.ich)) reihum(); } if (s.phase === 'ende') endeBlatt(); else pa.weiter(); });
     return el;
   };
 
+  const planBild = `<svg viewBox="0 0 24 24" class="sym" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.4H17.4V18.6H6.2A2.2 2.2 0 0 1 4 16.4ZM17.4 8.4H20V16.4A2.2 2.2 0 0 1 17.8 18.6"/><path d="M7.4 15V11.4L10.7 8.6L14 11.4V15Z"/></g></svg>`;
   const tauschBild = `<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><g fill="none" stroke="${G.F.tinte}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13H28L22.4 7.4" stroke="${G.F.rot}"/><path d="M30 23H8L13.6 28.6" stroke="${G.F.meer}"/></g></svg>`;
   const orden = {
     steg: `<svg viewBox="-14 -14 28 28" aria-hidden="true"><circle r="13" fill="${G.F.messing}" stroke="${G.F.tinte}" stroke-width="1.6"/>${G.setze(G.re(-9, -3.4, 18, 6.8, G.F.tinte, 'rx="1.6"') + G.l('M-5.4 -3V3M-1.8 -3V3M1.8 -3V3M5.4 -3V3', G.F.messing, 1.2), 0, 0, 1, -32)}</svg>`,

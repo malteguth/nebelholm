@@ -520,14 +520,17 @@
     let wahl = moeglich[0];
     // Nach einer Absage nicht dasselbe noch einmal, sondern mehr bieten oder etwas anderes suchen
     if (schon && wahl) wahl = moeglich.find(x => x.nimm !== wahl.nimm || x.gib === wahl.gib && x.menge > wahl.menge);
-    return wahl ? { t: 'angebot', p, gib: { [R[wahl.gib]]: wahl.menge }, nimm: { [R[wahl.nimm]]: 1 } } : null;
+    if (!wahl) return null;
+    // Wer kurz vor dem Sieg steht, wird gar nicht erst gefragt
+    const an = L.gegner.filter(q => !kurzVorSieg(L, q));
+    return { t: 'angebot', p, gib: { [R[wahl.gib]]: wahl.menge }, nimm: { [R[wahl.nimm]]: 1 }, ...(an.length < L.gegner.length && { an }) };
   }
 
   /** Eigenes offenes Angebot abschließen, zurückziehen oder (null) noch auf Antworten warten. */
   function angebotAbschliessen(L, ungeduldig) {
     const { v, p } = L;
     const { antworten, gib } = v.angebot;
-    const offen = L.gegner.filter(q => antworten[q] === undefined);
+    const offen = L.gegner.filter(q => NH.gefragt(v, q) && antworten[q] === undefined);
     if (offen.length && !ungeduldig) return null;
     const zusagen = L.gegner.filter(q => antworten[q] === true && !kurzVorSieg(L, q));
     const zahlbar = R.every(r => (gib[r] || 0) <= L.ich.hand[r]);
@@ -820,7 +823,7 @@
 
     antwort(s, p, optionen) {
       const { angebot } = s;
-      if (!angebot || angebot.von === p) return false;
+      if (!NH.gefragt(s, p)) return false;
       const { hand } = s.spieler[p];
       if (R.some(r => (angebot.nimm[r] || 0) > hand[r])) return false;
       const L = lage(s, p, optionen && optionen.stufe);

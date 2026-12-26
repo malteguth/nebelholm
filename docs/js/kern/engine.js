@@ -1179,7 +1179,18 @@
     fehler(phase === 'wurf' || s.phase !== 'zug' ? PHASENHINWEIS[s.phase] : 'Das geht gerade nicht.', 'phase');
   }
 
-  const darfAntworten = (s, p) => !!s.angebot && s.angebot.von !== p && !!s.spieler[p] && s.phase !== 'ende';
+  /** Richtet sich das offene Angebot an p? Ohne das Feld an gilt es allen Mitspielern. */
+  const gefragt = (s, p) => !!s.angebot && s.angebot.von !== p && !!s.spieler[p] && (!s.angebot.an || s.angebot.an.includes(p));
+  NH.gefragt = gefragt;
+  const darfAntworten = (s, p) => gefragt(s, p) && s.phase !== 'ende';
+
+  /** Ausgewählte Handelspartner lesen. undefined heißt: alle Mitspieler. */
+  function partnerLesen(s, p, an) {
+    if (an === undefined || an === null) return undefined;
+    if (!Array.isArray(an) || !an.length || an.some(q => !Number.isInteger(q) || q === p || !s.spieler[q])) fehler('Wähle, wem du das Angebot machst.', 'handel');
+    const wahl = s.spieler.map((_, q) => q).filter(q => an.includes(q));
+    return wahl.length === s.spieler.length - 1 ? undefined : wahl;
+  }
 
   const AKTIONEN = {
     gruenden(w, p, a) {
@@ -1397,13 +1408,15 @@
       if (!gib.summe || !nimm.summe) fehler('Beide Seiten müssen mindestens eine Karte geben.', 'handel');
       if (ROHSTOFFE.some(r => gib.karten[r] && nimm.karten[r])) fehler('Ein Rohstoff darf nicht auf beiden Seiten stehen.', 'handel');
       mussZahlenKoennen(s.spieler[p].hand, gib.karten);
+      const an = partnerLesen(s, p, a.an);
       s.angebotNr += 1;
-      s.angebot = { nr: s.angebotNr, von: p, gib: gib.karten, nimm: nimm.karten, antworten: {} };
+      s.angebot = { nr: s.angebotNr, von: p, gib: gib.karten, nimm: nimm.karten, ...(an && { an }), antworten: {} };
     },
 
     antwort(w, p, a) {
       const { s } = w;
       if (!s.angebot) fehler('Es liegt gerade kein Angebot auf dem Tisch.', 'angebot');
+      if (s.angebot.von !== p && !gefragt(s, p)) fehler('Dieses Angebot geht nicht an dich.', 'angebot');
       if (!darfAntworten(s, p)) fehler('Auf dein eigenes Angebot antworten die anderen.', 'angebot');
       if (a.nr !== undefined && a.nr !== s.angebot.nr) fehler('Das Angebot hat sich inzwischen geändert.', 'angebot');
       if (a.ja) mussZahlenKoennen(s.spieler[p].hand, s.angebot.nimm);

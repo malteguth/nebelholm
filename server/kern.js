@@ -163,8 +163,9 @@ export function baueServer(NH, lager, melde) {
         if (p.status !== 'laeuft') nein(p.status === 'ende' ? 'Die Partie ist schon zu Ende.' : 'Die Partie hat noch nicht begonnen.');
         const platz = p.plaetze.findIndex((x) => x.kennung === h);
         if (platz < 0) nein('Du schaust hier nur zu.', 'zuschauer');
-        // Antworten gelten nur für das Angebot, das der Spieler gesehen hat
-        if (aktion.t === 'antwort' && fuer) { const a = p.stand.angebot; if (!a || JSON.stringify([a.von, a.gib, a.nimm]) !== fuer) nein('Das Angebot hat sich gerade geändert.', 'veraltet'); }
+        // Antworten gelten nur für das Angebot, das der Spieler gesehen hat. Seiten von früher schicken den Empfängerkreis nicht mit,
+        // für sie prüft die Engine, ob das Angebot an diesen Platz geht.
+        if (aktion.t === 'antwort' && fuer) { const a = p.stand.angebot; const m = a && [a.von, a.gib, a.nimm]; if (!a || (JSON.stringify(m) !== fuer && JSON.stringify([...m, a.an ?? null]) !== fuer)) nein('Das Angebot hat sich gerade geändert.', 'veraltet'); }
         const { fest, ...a } = aktion;
         p.stand = NH.anwenden(p.stand, { ...a, p: platz, z: zufall32() });
         nachZug(p);
