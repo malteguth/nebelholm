@@ -1,0 +1,8 @@
+Klänge und Musik in docs/klang/
+
+Alle Geräusche und Musikstücke wurden eigens für Nebelholm geschrieben und mit den Skripten
+in werkzeug/klang/ berechnet. Es sind keine fremden Aufnahmen, Samples oder bestehenden
+Melodien enthalten.
+
+Musik: Morgen im Hafen (hafen.mp3), Glut im Kamin (glut.mp3),
+Reiter auf der Insel (reiter.mp3), Fast am Ziel (fest.mp3)

@@ -36,7 +36,7 @@
       brett.zeige(s); maleWahl(); maleTasten(); maleHinweis();
     };
     const ticker = h('p.ticker', { 'aria-live': 'polite' });
-    const tonTaste = h('button.rund', { type: 'button', onclick: () => { ton.schalte(!ton.an); maleTon(); } });
+    const tonTaste = h('button.rund', { type: 'button', onclick: () => ton.fenster() });
     const kopf = h('header.spielkopf', null,
       h('button.rund', { type: 'button', 'aria-label': 'Menü', html: sym.menue, onclick: menue }),
       ticker, tonTaste,
@@ -67,7 +67,8 @@
     const anz = (l) => (Array.isArray(l) ? l.length : l?.anzahl || 0); // fremde Karten kommen online nur als Anzahl
     const namen = (l) => { const t = l.map((p) => s.spieler[p].name); return t.length < 2 ? t.join('') : t.slice(0, -1).join(', ') + ' und ' + t[t.length - 1]; };
     const summe = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
-    const maleTon = () => { tonTaste.innerHTML = ton.an ? sym.ton : sym.stumm; tonTaste.setAttribute('aria-label', ton.an ? 'Ton ausschalten' : 'Ton einschalten'); };
+    const maleTon = () => { tonTaste.innerHTML = ton.an ? sym.ton : sym.stumm; tonTaste.setAttribute('aria-label', ton.an ? 'Klang einstellen' : 'Klang einstellen, Ton ist aus'); };
+    ton.beiWechsel = maleTon;
 
     /* ---------- Zeichnen ---------- */
     function male() {
@@ -277,6 +278,7 @@
       if (offenesBlatt?.offen() && !offenesBlatt.bleibt?.(s)) offenesBlatt.zu();
       sperre = false;
       male();
+      ton.protokoll(frischeLog, { s, ich: ich(), gerollt: !!wurf && !eilig });
       const wege = [];
       for (const e of frischeLog) {
         if (e.t === 'ertrag' && !eilig) {
@@ -287,16 +289,14 @@
             const r = NH.LAND[s.karte.felder[f].land]?.rohstoff;
             for (const ec of t.felder[f].ecken) { const b = alt.ecken[ec]; if (b && e.karten?.[b.p]?.[r]) for (let n = 0; n < (b.art === 'turm' ? 2 : 1); n++) wege.push(flug(marke(r, 34), brett.punkt('feld', f), ziel(b.p, r), { verzug: 260 + 90 * i++ })); }
           }
-          if (Object.values(e.karten || {}).some((x) => summe(x))) ton.spiel('ertrag');
-        } else if (e.t === 'bau' || e.t === 'gruendung') ton.spiel('bau');
-        else if (e.t === 'nebel') ton.spiel('nebel');
-        else if (e.t === 'raub' && !eilig) wege.push(flug(e.rohstoff && (e.p === ich() || e.opfer === ich()) ? marke(e.rohstoff, 34) : kartenRueck, ziel(e.opfer, e.rohstoff || 'holz'), ziel(e.p, e.rohstoff || 'holz'), { dauer: 800, groesse: 30 }));
-        else if (e.t === 'handel' && !eilig) { let i = 0; for (const [r, n] of Object.entries(e.gib)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.p, r), ziel(e.mit, r), { verzug: 80 * i++ })); for (const [r, n] of Object.entries(e.nimm)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.mit, r), ziel(e.p, r), { verzug: 80 * i++ })); ton.spiel('karte'); }
-        else if (e.t === 'logbuch' || e.t === 'logbuchKauf' || e.t === 'kontor') { ton.spiel('karte'); if (e.t === 'logbuch' && e.p !== ich() && !eilig) await zeigeKarte(e.art, e.p); if (e.t === 'logbuchKauf' && e.p === ich()) neueKarte(alt); }
+        } else if (e.t === 'raub' && !eilig) wege.push(flug(e.rohstoff && (e.p === ich() || e.opfer === ich()) ? marke(e.rohstoff, 34) : kartenRueck, ziel(e.opfer, e.rohstoff || 'holz'), ziel(e.p, e.rohstoff || 'holz'), { dauer: 800, groesse: 30 }));
+        else if (e.t === 'handel' && !eilig) { let i = 0; for (const [r, n] of Object.entries(e.gib)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.p, r), ziel(e.mit, r), { verzug: 80 * i++ })); for (const [r, n] of Object.entries(e.nimm)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.mit, r), ziel(e.p, r), { verzug: 80 * i++ })); }
+        else if (e.t === 'logbuch' || e.t === 'logbuchKauf' || e.t === 'kontor') { if (e.t === 'logbuch' && e.p !== ich() && !eilig) await zeigeKarte(e.art, e.p); if (e.t === 'logbuchKauf' && e.p === ich()) neueKarte(alt); }
       }
       if (alteHand && s.spieler[ich()]) for (const r of R5) if ((s.spieler[ich()].hand[r] || 0) > (alteHand[r] || 0)) { roh[r].classList.remove('mehr'); void roh[r].offsetWidth; roh[r].classList.add('mehr'); }
       const amZug = NH.wer(s).includes(ich()) && !(alt && NH.wer(alt).includes(ich()));
-      if (amZug && s.phase !== 'gruendung') ton.spiel('zug');
+      if (m.antworten && !(alt && NH.moeglich(alt, ich() ?? -1).antworten)) ton.spiel('angebot');
+      if (amZug && s.phase !== 'gruendung' && !m.antworten) ton.spiel('zug');
       if (!eilig && wege.length) await Promise.race([Promise.all(wege), warte(900)]);
       reihum();
       if (s.phase === 'ende' && !endeGezeigt) { endeGezeigt = true; ton.spiel('sieg'); await warte(500); endeBlatt(); }
@@ -332,7 +332,7 @@
       if (maus || auswahl === ort) return bestaetige(ort);
       auswahl = ort; brett.fest = true;
       brett.geist(ort);
-      ton.spiel('karte');
+      ton.spiel('tippen');
       maleTasten(); maleHinweis();
     }
     async function bestaetige(ort) {
