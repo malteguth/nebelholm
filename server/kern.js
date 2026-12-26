@@ -178,8 +178,7 @@ export function baueServer(NH, lager, melde) {
         return antwort(await aendere(id, (p) => {
           if (p.status !== 'laeuft' || p.rev !== basis || !p.plaetze.some((x) => x.kennung === h)) nein('veraltet', 'veraltet');
           const s = p.stand, stufe = p.opt.stufe, istBot = (i) => s.spieler[i].typ === 'bot';
-          let a = null;
-          if (s.angebot) { const i = s.spieler.findIndex((_, k) => istBot(k) && NH.moeglich(s, k).antworten); if (i >= 0) a = { t: 'antwort', p: i, ja: !!NH.bot.antwort(s, i, { stufe }) }; }
+          let a = NH.bot.reaktion(s, { stufe });
           if (!a) {
             const i = NH.wer(s).find(istBot);
             if (i == null) nein('veraltet', 'veraltet');

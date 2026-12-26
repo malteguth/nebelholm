@@ -27,6 +27,7 @@
       wuerfeJePunkt: 4,       // wie weit der Ertrag eines Baus vorausgedacht wird
       wegMax: 2,              // so viele Stege plant der Bot höchstens bis zum nächsten Bauplatz
       angebote: 1,            // höchstens so viele Handelsangebote je Zug
+      fragelust: 0.35,        // Anteil der Angebote, vor denen er erst herumfragt
       angebotslust: 0.2,      // Anteil der Züge, in denen er überhaupt eines macht
       kartenlust: 0.5,        // Anteil der Züge, in denen er eine Logbuchkarte ausspielt
     },
@@ -37,6 +38,7 @@
       wuerfeJePunkt: 8,
       wegMax: 3,
       angebote: 2,
+      fragelust: 0.5,
       angebotslust: 0.8,
       kartenlust: 1,
     },
@@ -497,6 +499,9 @@
     if (!partner.length) return null;
 
     const haende = vermuteteHaende(L);
+    // Antworten auf die eigene Anfrage zählen mehr als jede Vermutung, auch wenn mal jemand flunkert
+    const frage = v.anfrage && v.anfrage.von === p ? v.anfrage : null;
+    const gesagt = (q, nimm) => (frage && frage.art === 'suche' && frage.rohstoff === R[nimm] ? frage.antworten[q] : undefined);
     const jetzt = handwert(L, hand);
     const moeglich = [];
     for (let nimm = 0; nimm < A; nimm++) {
@@ -504,7 +509,7 @@
         if (gib === nimm || !hand[gib]) continue;
         // Zusagen wird, wer die gesuchte Karte übrig und die gebotene kaum selbst hat
         const niemand = partner.reduce((n, q) => {
-          const hat = klemme(haende[q][nimm] * 0.7, 0, 0.95);
+          const hat = gesagt(q, nimm) === false ? 0 : gesagt(q, nimm) ? 0.95 : klemme(haende[q][nimm] * 0.7, 0, 0.95);
           const will = klemme(1.1 - 0.5 * haende[q][gib] - 2 * L.ertraege[q][gib], 0.05, 1);
           return n * (1 - hat * will);
         }, 1);
@@ -522,8 +527,11 @@
     if (schon && wahl) wahl = moeglich.find(x => x.nimm !== wahl.nimm || x.gib === wahl.gib && x.menge > wahl.menge);
     if (!wahl) return null;
     // Wer kurz vor dem Sieg steht, wird gar nicht erst gefragt
-    const an = L.gegner.filter(q => !kurzVorSieg(L, q));
-    return { t: 'angebot', p, gib: { [R[wahl.gib]]: wahl.menge }, nimm: { [R[wahl.nimm]]: 1 }, ...(an.length < L.gegner.length && { an }) };
+    const reihe = L.gegner.filter(q => !kurzVorSieg(L, q));
+    const wen = liste => (liste.length < L.gegner.length ? { an: liste } : {});
+    if (!schon && !frage && L.laune(7) < st.fragelust) return { t: 'anfrage', p, art: 'suche', rohstoff: R[wahl.nimm], ...wen(reihe) };
+    const an = reihe.filter(q => gesagt(q, wahl.nimm) !== false);
+    return { t: 'angebot', p, gib: { [R[wahl.gib]]: wahl.menge }, nimm: { [R[wahl.nimm]]: 1 }, ...wen(an) };
   }
 
   /** Eigenes offenes Angebot abschließen, zurückziehen oder (null) noch auf Antworten warten. */
@@ -781,6 +789,7 @@
 
     if (v.angebot) return angebotAbschliessen(L, ungeduldig || eilig);
     if (eilig) return { t: 'zugEnde', p };
+    if (v.anfrage && !v.anfrage.zu && L.gegner.some(q => NH.angefragt(v, q) && v.anfrage.antworten[q] === undefined)) return ungeduldig ? { t: 'anfrageZu', p } : null;
     return logbuchkarteSpielen(L) || bauschritt(L) || angebotMachen(L) || handVerkleinern(L) || { t: 'zugEnde', p };
   }
 
@@ -819,6 +828,28 @@
         NH.bot.letzterFehler = fehler;
         return notzug(s, p);
       }
+    },
+
+    /** Will ein Computer auf ein offenes Angebot oder eine Anfrage antworten? Liefert die Aktion oder null. */
+    reaktion(s, optionen) {
+      const wer = was => s.spieler.findIndex((q, i) => q.typ === 'bot' && NH.moeglich(s, i)[was]);
+      const a = s.angebot ? wer('antworten') : -1;
+      if (a >= 0) return { t: 'antwort', p: a, ja: !!NH.bot.antwort(s, a, optionen) };
+      const f = s.anfrage ? wer('anfrageAntworten') : -1;
+      return f >= 0 ? { t: 'anfrageAntwort', p: f, ja: !!NH.bot.auskunft(s, f, optionen) } : null;
+    },
+
+    /** Ja sagt er, wenn ihm ein Tausch eins zu eins gegen irgendeinen Rohstoff helfen würde. */
+    auskunft(s, p, optionen) {
+      if (!NH.angefragt(s, p)) return false;
+      const { von, art, rohstoff } = s.anfrage, i = R.indexOf(rohstoff);
+      const L = lage(s, p, optionen && optionen.stufe);
+      if (kurzVorSieg(L, von) || (art === 'suche' && !L.hand[i])) return false;
+      const jetzt = handwert(L, L.hand);
+      return R.some((_, j) => {
+        const [weg, dazu] = art === 'suche' ? [i, j] : [j, i];
+        return j !== i && L.hand[weg] > 0 && handwert(L, plus(plus(L.hand, einer(weg), -1), einer(dazu))) - jetzt > 0.3 * L.kartenwert * L.gefahr[von];
+      });
     },
 
     antwort(s, p, optionen) {

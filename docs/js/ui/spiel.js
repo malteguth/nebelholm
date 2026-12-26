@@ -161,6 +161,7 @@
       else if (m.abwerfen) t = `Die Raubritter nehmen dir ${m.abwerfen} Karten. Tipp an, was du abgibst.`;
       else if (s.phase === 'abwurf') t = `${NH.wer(s).map((p) => s.spieler[p].name).join(' und ')} ${NH.wer(s).length > 1 ? 'geben' : 'gibt'} Karten ab`;
       else if (!dran && s.angebot?.an && !NH.gefragt(s, ich())) t = `${name} fragt ${namen(s.angebot.an)} nach einem Tausch`;
+      else if (!dran && !s.angebot && s.anfrage?.an && !NH.angefragt(s, ich())) t = `${name} fragt ${namen(s.anfrage.an)} nach einem Tausch`;
       else if (!dran) t = s.phase === 'gruendung' ? `${name} gründet` : `${name} ist dran`;
       else if (m.gruendung === 'huette') t = s.gruendung.i < s.spieler.length ? 'Setz deine erste Siedlung auf eine Ecke' : 'Setz deine zweite Siedlung, sie bringt gleich Rohstoffe';
       else if (m.gruendung === 'steg') t = 'Leg einen Steg an deine neue Siedlung';
@@ -181,6 +182,7 @@
 
     function maleAngebot() {
       const a = s.angebot;
+      if (!a && s.anfrage && !decke) return maleAnfrage(s.anfrage);
       if (!a || decke) return leere(angebotBox);
       const von = s.spieler[a.von];
       const kopfZeile = (titel) => h('div.angebotkopf', null, h('i', { html: wappen(von.crew, 26) }), h('b', null, titel));
@@ -194,7 +196,8 @@
             const w = a.antworten[p];
             return w === true ? h('button.knopf.rot.schmal', { type: 'button', onclick: () => pa.tue({ t: 'handeln', mit: p }) }, `Mit ${q.name} tauschen`) : h('span.antwort', { klasse: w === false ? 'nein' : '' }, h('i', { html: wappen(q.crew, 22) }), w === false ? 'lehnt ab' : 'überlegt …');
           })),
-          h('button.textknopf', { type: 'button', onclick: () => pa.tue({ t: 'angebotWeg' }) }, 'Angebot zurückziehen')));
+          s.spieler.every((_, p) => !NH.gefragt(s, p) || a.antworten[p] === false) && h('p.leise', null, 'Daraus wird so nichts. Ändere dein Angebot und schick es noch einmal.'),
+          h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => pa.tue({ t: 'angebotWeg' }) }, 'Zurückziehen'), h('button.knopf.hell.schmal', { type: 'button', onclick: () => !sperre && handelBlatt(null, a.an || [], a) }, 'Anpassen'))));
         return;
       }
       if (platz == null) return leere(angebotBox);
@@ -205,6 +208,30 @@
       leere(angebotBox, h('div.angebot', null, kopfZeile(pa.reihum ? `${von.name} fragt ${q.name}` : `${von.name} möchte tauschen`), tausch('Du bekommst', a.gib, 'Du gibst', a.nimm),
         h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => antworte(false) }, 'Ablehnen'),
           h('button.knopf.rot.schmal', { type: 'button', disabled: !kann, onclick: () => antworte(true) }, kann ? 'Annehmen' : 'Fehlt dir'))));
+    }
+
+    /** Unverbindliche Anfrage: Gefragte sagen Ja oder Nein, wer fragt, macht aus einem Ja ein Angebot. */
+    function maleAnfrage(f) {
+      const von = s.spieler[f.von], r = f.rohstoff, sucht = f.art === 'suche';
+      const kopfZeile = (titel) => h('div.angebotkopf', null, h('i', { html: wappen(von.crew, 26) }), h('b', null, titel), h('i.anfragemarke', { html: marke(r, 30) }));
+      const platz = pa.reihum ? pa.menschen.find((p) => NH.moeglich(s, p).anfrageAntworten) : m.anfrageAntworten ? ich() : null;
+      if (platz != null) {
+        const antworte = (ja) => pa.tue({ t: 'anfrageAntwort', p: platz, nr: f.nr, ja });
+        leere(angebotBox, h('div.angebot.anfrage', null, kopfZeile(`${von.name}${pa.reihum ? ` an ${s.spieler[platz].name}` : ''}: ${sucht ? `Hast du ${NAMEN[r]} für mich?` : `Ich habe ${NAMEN[r]} übrig. Interesse?`}`),
+          h('p.leise', null, 'Unverbindlich, und flunkern ist erlaubt.'),
+          h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => antworte(false) }, 'Nein'), h('button.knopf.rot.schmal', { type: 'button', onclick: () => antworte(true) }, 'Ja'))));
+        return;
+      }
+      if (f.von !== ich() || bauModus) return leere(angebotBox);
+      const ja = s.spieler.map((_, p) => p).filter((p) => f.antworten[p] === true);
+      const biete = (an) => { if (!sperre) handelBlatt(null, an, sucht ? { nimm: { [r]: 1 } } : { gib: s.spieler[ich()].hand[r] ? { [r]: 1 } : {} }); };
+      leere(angebotBox, h('div.angebot.anfrage', null, kopfZeile(sucht ? `Wer hat ${NAMEN[r]}?` : `Wer braucht ${NAMEN[r]}?`),
+        h('div.antworten', null, s.spieler.map((q, p) => {
+          if (!NH.angefragt(s, p)) return null;
+          const w = f.antworten[p];
+          return w === true ? h('button.knopf.rot.schmal', { type: 'button', onclick: () => biete([p]) }, `${q.name}: Ja, Angebot machen`) : h('span.antwort', { klasse: w === false ? 'nein' : '' }, h('i', { html: wappen(q.crew, 22) }), w === false ? 'Nein' : 'überlegt …');
+        })),
+        h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => pa.tue({ t: 'anfrageZu', weg: true }) }, 'Schließen'), ja.length > 1 && h('button.knopf.hell.schmal', { type: 'button', onclick: () => biete(ja) }, ja.length === 2 ? 'Beiden anbieten' : 'Allen dreien anbieten'))));
     }
 
     let gezeigterWurf = '';
@@ -295,8 +322,9 @@
       }
       if (alteHand && s.spieler[ich()]) for (const r of R5) if ((s.spieler[ich()].hand[r] || 0) > (alteHand[r] || 0)) { roh[r].classList.remove('mehr'); void roh[r].offsetWidth; roh[r].classList.add('mehr'); }
       const amZug = NH.wer(s).includes(ich()) && !(alt && NH.wer(alt).includes(ich()));
-      if (m.antworten && !(alt && NH.moeglich(alt, ich() ?? -1).antworten)) ton.spiel('angebot');
-      if (amZug && s.phase !== 'gruendung' && !m.antworten) ton.spiel('zug');
+      const vorher = alt && NH.moeglich(alt, ich() ?? -1), gefragt = m.antworten || m.anfrageAntworten;
+      if (gefragt && !(m.antworten ? vorher?.antworten : vorher?.anfrageAntworten)) ton.spiel('angebot');
+      if (amZug && s.phase !== 'gruendung' && !gefragt) ton.spiel('zug');
       if (!eilig && wege.length) await Promise.race([Promise.all(wege), warte(900)]);
       reihum();
       if (s.phase === 'ende' && !endeGezeigt) { endeGezeigt = true; ton.spiel('sieg'); await warte(500); endeBlatt(); }
@@ -360,7 +388,7 @@
       if (was === 'logbuch') { if (await frage('Logbuchkarte kaufen?', 'Sie kostet 1 Schaf, 1 Stroh und 1 Stein.', 'Kaufen')) pa.tue({ t: 'logbuchKaufen' }); return; }
       bauModus = bauModus === was ? null : was;
       auswahl = null; brett.fest = false;
-      maleWahl(); maleTasten(); maleHinweis();
+      maleWahl(); maleTasten(); maleHinweis(); maleAngebot();
     }
     function warumNicht(was) {
       const q = s.spieler[ich()], name = was === 'logbuch' ? 'eine Logbuchkarte' : { steg: 'einen Steg', huette: 'eine Siedlung', turm: 'eine Stadt' }[was];
@@ -407,19 +435,33 @@
 
     /* ---------- Dialoge ---------- */
     const imZug = () => s.dran === ich() && s.phase === 'zug';
-    function handelBlatt(vorwahl, partner) {
+    /** vorlage {gib, nimm}: ein Angebot zum Anpassen oder der Rohstoff aus einer Anfrage */
+    function handelBlatt(vorwahl, partner, vorlage) {
       let art = partner != null ? 'leute' : merk.lies('handel', 'kontor');
-      let an = partner != null ? [partner] : []; // leer = alle
+      let an = partner != null ? [].concat(partner) : []; // leer = alle
+      let sucht = true, worum = null;
       if (vorwahl) art = 'kontor';
       const q = () => s.spieler[ich()].hand;
       let gib = vorwahl && q()[vorwahl] >= m.kurse[vorwahl] ? vorwahl : null, nimm = null;
-      const g1 = {}, n1 = {};
+      const g1 = { ...vorlage?.gib }, n1 = { ...vorlage?.nimm };
       const innen = h('div');
       let fertig;
       const mal = () => {
-        const reiter = h('div.reiter', { role: 'tablist' }, [['kontor', 'Kontor'], ['leute', 'Mitspieler']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(art === k), onclick: () => { art = k; merk.schreib('handel', k); mal(); } }, t)));
-        if (art === 'kontor') {
-          const wahl = (akt, pruef, cb, zusatz) => h('div.rohwahl', null, R5.map((r) => h('button', { type: 'button', 'aria-pressed': String(akt === r), disabled: !pruef(r), style: { '--c': G.F[r][1] }, onclick: () => { cb(r); mal(); } }, h('i', { html: marke(r, 34) }), h('b', null, NAMEN[r]), h('small', null, zusatz(r)))));
+        const reiter = h('div.reiter', { role: 'tablist' }, [['kontor', 'Kontor'], ['anfrage', 'Herumfragen'], ['leute', 'Angebot']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(art === k), onclick: () => { art = k; merk.schreib('handel', k); mal(); } }, t)));
+        const wahl = (akt, pruef, cb, zusatz) => h('div.rohwahl', null, R5.map((r) => h('button', { type: 'button', 'aria-pressed': String(akt === r), disabled: !pruef(r), style: { '--c': G.F[r][1] }, onclick: () => { cb(r); mal(); } }, h('i', { html: marke(r, 34) }), h('b', null, NAMEN[r]), h('small', null, zusatz(r)))));
+        const andere = s.spieler.map((_, p) => p).filter((p) => p !== ich());
+        const chip = (gewaehlt, tun, aus, ...inhalt) => h('button.partner', { type: 'button', 'aria-pressed': String(gewaehlt), disabled: aus, onclick: () => { tun(); mal(); } }, inhalt);
+        const wen = andere.length > 1 && [h('h3', null, 'Wen fragst du?'), h('div.partnerwahl', null,
+          chip(!an.length, () => { an = []; }, false, h('i', { html: sym.leute }), h('span', null, 'Alle')),
+          andere.map((p) => { const q2 = s.spieler[p], n = NH.handSumme(q2.hand); return chip(an.includes(p), () => { an = an.includes(p) ? an.filter((x) => x !== p) : [...an, p].sort(); if (an.length === andere.length) an = []; }, !n, h('i', { html: wappen(q2.crew, 26) }), h('span', null, q2.name, h('small', null, n === 1 ? '1 Karte' : `${n || 'keine'} Karten`))); }))];
+        if (art === 'anfrage') {
+          const da = (r) => sucht || q()[r] > 0;
+          if (worum && !da(worum)) worum = null;
+          leere(innen, reiter, h('p.leise', null, 'Hör dich erst um. Es wechseln noch keine Karten, und die anderen dürfen flunkern.'), wen,
+            h('h3', null, 'Worum geht es?'), h('div.partnerwahl', null, chip(sucht, () => { sucht = true; }, false, h('span', null, 'Ich suche etwas')), chip(!sucht, () => { sucht = false; }, false, h('span', null, 'Ich habe etwas übrig'))),
+            wahl(worum, da, (r) => { worum = r; }, (r) => `du hast ${q()[r] || 0}`),
+            h('button.knopf.rot.voll', { type: 'button', disabled: !worum, onclick: async () => { const a = { t: 'anfrage', art: sucht ? 'suche' : 'biete', rohstoff: worum, ...(an.length && { an }) }; fertig(); await pa.tue(a); } }, !worum ? 'Wähle einen Rohstoff' : an.length ? `${namen(an)} fragen` : andere.length > 1 ? 'Alle fragen' : 'Fragen'));
+        } else if (art === 'kontor') {
           leere(innen, reiter, h('h3', null, 'Du gibst'), wahl(gib, (r) => (q()[r] || 0) >= m.kurse[r], (r) => { gib = r; if (nimm === r) nimm = null; }, (r) => `${m.kurse[r]} von ${q()[r] || 0}`),
             h('h3', null, 'Du bekommst'), wahl(nimm, (r) => r !== gib && s.vorrat[r] > 0, (r) => { nimm = r; }, () => '1 Stück'),
             h('button.knopf.rot.voll', { type: 'button', disabled: !gib || !nimm, onclick: async () => { const a = { t: 'kontor', gib, nimm }; fertig(); await pa.tue(a); } }, gib && nimm ? `${m.kurse[gib]} ${NAMEN[gib]} gegen 1 ${NAMEN[nimm]}` : 'Wähle beide Seiten'),
@@ -427,17 +469,12 @@
         } else {
           const zeile = (o, grenze) => h('div.rohwahl.zaehler', null, R5.map((r) => { const n = o[r] || 0, max = grenze(r); return h('div', null, h('button.plus', { type: 'button', 'aria-label': `${NAMEN[r]} mehr`, disabled: n >= max, onclick: () => { o[r] = n + 1; mal(); } }, h('i', { html: marke(r, 34) }), h('b', null, String(n))), h('button.minus', { type: 'button', 'aria-label': `${NAMEN[r]} weniger`, disabled: !n, onclick: () => { o[r] = n - 1; mal(); } }, h('i', { html: sym.minus }))); }));
           const ok = summe(g1) && summe(n1);
-          const andere = s.spieler.map((_, p) => p).filter((p) => p !== ich());
-          const chip = (gewaehlt, tun, aus, ...inhalt) => h('button.partner', { type: 'button', 'aria-pressed': String(gewaehlt), disabled: aus, onclick: () => { tun(); mal(); } }, inhalt);
-          const wen = andere.length > 1 && [h('h3', null, 'Wen fragst du?'), h('div.partnerwahl', null,
-            chip(!an.length, () => { an = []; }, false, h('i', { html: sym.leute }), h('span', null, 'Alle')),
-            andere.map((p) => { const q2 = s.spieler[p], n = NH.handSumme(q2.hand); return chip(an.includes(p), () => { an = an.includes(p) ? an.filter((x) => x !== p) : [...an, p].sort(); if (an.length === andere.length) an = []; }, !n, h('i', { html: wappen(q2.crew, 26) }), h('span', null, q2.name, h('small', null, n === 1 ? '1 Karte' : `${n || 'keine'} Karten`))); }))];
           leere(innen, reiter, wen, h('h3', null, 'Du gibst'), zeile(g1, (r) => (n1[r] ? 0 : q()[r] || 0)), h('h3', null, 'Du möchtest'), zeile(n1, (r) => (g1[r] ? 0 : 9)),
             h('button.knopf.rot.voll', { type: 'button', disabled: !ok, onclick: async () => { const a = { t: 'angebot', gib: rein(g1), nimm: rein(n1), ...(an.length && { an }) }; fertig(); await pa.tue(a); } }, ok ? (an.length ? `${namen(an)} anbieten` : andere.length > 1 ? 'Allen anbieten' : 'Anbieten') : 'Beide Seiten brauchen etwas'));
         }
       };
       const rein = (o) => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
-      offenesBlatt = blatt({ titel: 'Tauschen', inhalt: (zu) => { fertig = zu; mal(); return innen; } });
+      offenesBlatt = blatt({ titel: vorlage?.nr ? 'Angebot anpassen' : 'Tauschen', inhalt: (zu) => { fertig = zu; mal(); return innen; } });
       offenesBlatt.bleibt = () => imZug();
     }
 

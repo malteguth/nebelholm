@@ -914,7 +914,7 @@
     const { gesamt } = punkteVon(w, p);
     if (gesamt < zielVon(w, p)) return;
     Object.assign(s, {
-      phase: 'ende', sieger: p, angebot: null, abwurf: {}, opfer: [], frei: 0, freiGelegt: 0, nebelGrund: null, zurueck: null,
+      phase: 'ende', sieger: p, angebot: null, anfrage: null, abwurf: {}, opfer: [], frei: 0, freiGelegt: 0, nebelGrund: null, zurueck: null,
     });
     logge(s, { p, t: 'sieg', punkte: gesamt, stand: s.spieler.map((_, i) => punkteVon(w, i)) });
   }
@@ -941,7 +941,7 @@
 
   function zugBeginnen(w, p) {
     const { s } = w;
-    Object.assign(s, { dran: p, zug: s.zug + 1, phase: 'wurf', wurf: null, gespieltImZug: false, angebot: null, angebotNr: 0, aktionNr: 0 });
+    Object.assign(s, { dran: p, zug: s.zug + 1, phase: 'wurf', wurf: null, gespieltImZug: false, angebot: null, angebotNr: 0, anfrage: null, aktionNr: 0 });
     ereignis(w, 'zugBeginn', p);
     siegPruefen(w);
   }
@@ -1074,7 +1074,7 @@
       bauen: { steg: false, huette: false, turm: false },
       logbuch: {},
       nebel: [], raub: [], abwerfen: 0, frei: [], freiFertig: false,
-      kurse: {}, antworten: false,
+      kurse: {}, antworten: false, anfrageAntworten: false,
       module: [],
     };
     for (const art of SPIELBAR) m.logbuch[art] = false;
@@ -1095,6 +1095,7 @@
       for (const was of ['steg', 'huette', 'turm']) m.orte[was] = orteVon(w, p, was);
       m.abwerfen = s.abwurf[p] || 0;
       m.antworten = darfAntworten(s, p) && s.angebot.antworten[p] === undefined;
+      m.anfrageAntworten = NH.angefragt(s, p) && !s.anfrage.zu && s.anfrage.antworten[p] === undefined;
       if (dran) {
         m.wuerfeln = s.phase === 'wurf';
         if (s.phase === 'wurf' || s.phase === 'zug') {
@@ -1182,12 +1183,14 @@
   /** Richtet sich das offene Angebot an p? Ohne das Feld an gilt es allen Mitspielern. */
   const gefragt = (s, p) => !!s.angebot && s.angebot.von !== p && !!s.spieler[p] && (!s.angebot.an || s.angebot.an.includes(p));
   NH.gefragt = gefragt;
+  /** Dasselbe für die unverbindliche Anfrage. Ältere Spielstände kennen das Feld anfrage noch nicht. */
+  NH.angefragt = (s, p) => !!s.anfrage && s.phase !== 'ende' && s.anfrage.von !== p && !!s.spieler[p] && (!s.anfrage.an || s.anfrage.an.includes(p));
   const darfAntworten = (s, p) => gefragt(s, p) && s.phase !== 'ende';
 
   /** Ausgewählte Handelspartner lesen. undefined heißt: alle Mitspieler. */
   function partnerLesen(s, p, an) {
     if (an === undefined || an === null) return undefined;
-    if (!Array.isArray(an) || !an.length || an.some(q => !Number.isInteger(q) || q === p || !s.spieler[q])) fehler('Wähle, wem du das Angebot machst.', 'handel');
+    if (!Array.isArray(an) || !an.length || an.some(q => !Number.isInteger(q) || q === p || !s.spieler[q])) fehler('Wähle, wen du fragst.', 'handel');
     const wahl = s.spieler.map((_, q) => q).filter(q => an.includes(q));
     return wahl.length === s.spieler.length - 1 ? undefined : wahl;
   }
@@ -1434,6 +1437,7 @@
       tausche(s, p, mit, gib);
       tausche(s, mit, p, nimm);
       s.angebot = null;
+      s.anfrage = null;
       logge(s, { p, t: 'handel', mit, gib, nimm });
       ereignis(w, 'nachHandel', p, { mit, gib: klon(gib), nimm: klon(nimm) });
     },
@@ -1445,10 +1449,39 @@
       s.angebot = null;
     },
 
+    /** Unverbindlich herumfragen: art „suche“ (wer hat das?) oder „biete“ (wer will das?). Es wechseln keine Karten.
+        Antworten sind freiwillig und dürfen geflunkert sein, deshalb wird hier nie eine Hand geprüft. */
+    anfrage(w, p, a) {
+      const { s } = w;
+      mussPhase(s, p, 'zug');
+      if (a.art !== 'suche' && a.art !== 'biete') fehler('Wähle, ob du etwas suchst oder anbietest.', 'handel');
+      if (!ROHSTOFFE.includes(a.rohstoff)) fehler('Wähle, worum es geht.', 'rohstoff');
+      const an = partnerLesen(s, p, a.an);
+      s.anfrage = { nr: s.zug * 1000 + s.aktionNr, von: p, art: a.art, rohstoff: a.rohstoff, ...(an && { an }), antworten: {} };
+      logge(s, { p, t: 'anfrage', art: a.art, rohstoff: a.rohstoff, ...(an && { an }) });
+    },
+
+    anfrageAntwort(w, p, a) {
+      const { s } = w;
+      if (!s.anfrage || s.anfrage.zu || (a.nr !== undefined && a.nr !== s.anfrage.nr)) fehler('Diese Anfrage ist schon vorbei.', 'anfrage');
+      if (!NH.angefragt(s, p)) fehler('Diese Anfrage geht nicht an dich.', 'anfrage');
+      s.anfrage.antworten[p] = !!a.ja;
+    },
+
+    /** Nicht länger auf Antworten warten. Mit weg verschwindet die Anfrage ganz. */
+    anfrageZu(w, p, a) {
+      const { s } = w;
+      mussDranSein(s, p);
+      if (!s.anfrage) fehler('Diese Anfrage ist schon vorbei.', 'anfrage');
+      if (a.weg) s.anfrage = null;
+      else s.anfrage.zu = true;
+    },
+
     zugEnde(w, p) {
       const { s } = w;
       mussPhase(s, p, 'zug');
       s.angebot = null;
+      s.anfrage = null;
       ereignis(w, 'zugEnde', p);
       siegPruefen(w);
       if (s.phase === 'ende') return;
@@ -1540,6 +1573,7 @@
       opfer: [],
       frei: 0, freiGelegt: 0,
       laengster: { p: null, n: 0 }, lautestes: { p: null, n: 0 },
+      anfrage: null,                                         // unverbindliches Herumfragen vor einem Angebot
       angebot: null, angebotNr: 0,                           // angebotNr zählt die Angebote dieses Zuges
       aktionNr: 0,                                           // Aktionen in diesem Zug, begrenzt Computergegner
       sieger: null,

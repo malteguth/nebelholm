@@ -43,6 +43,10 @@
         return t + '.';
       }
       case 'kontor': return `${v('tauschst', 'tauscht')} im Kontor ${e.kurs} ${NAMEN[e.gib]} gegen 1 ${NAMEN[e.nimm]}.`;
+      case 'anfrage': {
+        const an = e.an ? e.an.map((p) => (p === ich ? 'dich' : wer(p))).join(' und ') : du ? 'alle' : 'in die Runde';
+        return e.art === 'suche' ? `${v('fragst', 'fragt')} ${an} nach ${NAMEN[e.rohstoff]}${e.rohstoff === 'schafe' ? 'n' : ''}.` : `${v('hast', 'hat')} ${NAMEN[e.rohstoff]} übrig und ${du ? 'fragst' : 'fragt'} ${an}.`;
+      }
       case 'handel': return `${v('gibst', 'gibt')} ${wem(e.mit)} ${mengeText(e.gib)} für ${mengeText(e.nimm)}.`;
       case 'laengster': return e.p == null ? 'Der längste Steg gehört gerade niemandem.' : `${v('hast', 'hat')} jetzt den längsten Steg mit ${e.n} Teilen.`;
       case 'lautestes': return e.p == null ? 'Das lauteste Horn gehört gerade niemandem.' : `${v('hast', 'hat')} jetzt das lauteste Horn.`;

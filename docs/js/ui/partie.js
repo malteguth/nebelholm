@@ -71,7 +71,8 @@
     /** Welcher Computer ist als Nächster gefragt? */
     naechsterBot() {
       const s = this.s, bot = (i) => s.spieler[i].typ === 'bot';
-      if (s.angebot) { const i = s.spieler.findIndex((_, p) => bot(p) && NH.moeglich(s, p).antworten); if (i >= 0) return { p: i, antwort: true }; }
+      const r = NH.bot.reaktion(s, { stufe: this.stufe });
+      if (r) return { p: r.p, antwort: r };
       const p = NH.wer(s).find(bot);
       return p == null ? null : { p };
     }
@@ -93,10 +94,15 @@
       this.uhr = setTimeout(() => {
         if (this.zu || this.s !== s) return;
         if (document.hidden) return this.planeLokal(900, n);
-        const a = n.antwort ? { t: 'antwort', p: n.p, ja: !!NH.bot.antwort(s, n.p, { stufe: this.stufe }) } : NH.bot.zug(s, n.p, { stufe: this.stufe });
-        if (!a) return this.planeLokal(1500, n); // wartet auf Antworten der Menschen
+        const a = n.antwort || NH.bot.zug(s, n.p, { stufe: this.stufe, ungeduldig: this.wartetZuLang() });
+        if (!a) { this.geduld = this.geduld || Date.now(); return this.planeLokal(1500, n); } // wartet auf Antworten der Menschen
         try { this.uebernimm(NH.anwenden(s, { z: salz(), ...a })); } catch (e) { console.error('Computerzug abgelehnt', a, e); this.uebernimm(this.notzug(n.p)); }
       }, ms);
+    }
+    /** Auf Antworten zu einer Anfrage warten Computer nur kurz, auf Antworten zu einem Angebot online länger und an einem Gerät beliebig lang. */
+    wartetZuLang() {
+      const grenze = this.s.anfrage && !this.s.angebot ? 12000 : this.modus === 'lokal' ? Infinity : 30000;
+      return !!this.geduld && Date.now() - this.geduld > grenze;
     }
     /** Falls ein Computerzug je abgelehnt würde, beendet er seinen Zug, statt die Partie anzuhalten. */
     notzug(p) {
@@ -109,7 +115,7 @@
       this.uhr = setTimeout(async () => {
         if (this.zu || this.rev !== rev || document.hidden) return this.zu || this.rev !== rev ? null : this.planeOnline(1200);
         try {
-          const d = await NH.netz.ruf('bot', { id: this.id, basis: rev, ungeduldig: !!this.geduld && Date.now() - this.geduld > 30000 });
+          const d = await NH.netz.ruf('bot', { id: this.id, basis: rev, ungeduldig: this.wartetZuLang() });
           if (d.warten) { this.geduld = this.geduld || Date.now(); if (this.rev === rev) this.planeOnline(2500); } else if (d.veraltet) this.tisch.hole();
           else this.tisch.nimm(d);
         } catch { if (this.rev === rev) this.planeOnline(4000); }
