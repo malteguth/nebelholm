@@ -139,6 +139,17 @@
     morgenstern: () => [rohr(0.01, 0.01, 0.2, F.holzTief, { y: 0.05, n: 6 }), kugel(0.036, STAHLHELL, { y: 0.18, n: 10 }), ...[[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0.7, -0.7, 0], [-0.7, -0.7, 0]].map(([a, b, c]) => kegel(0.01, 0.034, '#dfe7e8', { x: a * 0.045, y: 0.18 + b * 0.045, z: c * 0.045, rz: -Math.atan2(a, b || 1e-6), rx: c * 1.57, n: 4 }))],
     armbrust: () => [quader(0.02, 0.022, 0.17, F.holz, { z: 0.05 }), quader(0.17, 0.012, 0.014, STAHLHELL, { z: 0.11, y: 0.008 }), ...[-1, 1].map((v) => quader(0.1, 0.003, 0.003, F.papier, { x: v * 0.042, y: 0.01, z: 0.078, ry: v * 0.65 })), rohr(0.004, 0.004, 0.13, F.papier, { y: 0.018, z: 0.08, rx: Math.PI / 2, n: 5 }), kegel(0.009, 0.022, STAHL, { y: 0.018, z: 0.155, rx: Math.PI / 2, n: 4 })],
   };
+  /** Ein Raubritter zu Pferd, Blick nach +z. Die Beinpaare sind einzeln, damit das Pferd galoppieren kann */
+  const FELL = ['#2b211f', '#5a3424', '#75706c'];
+  const reiter = (i = 0) => {
+    const f = FELL[i % 3], k = [kugel(0.085, f, { y: 0.21, s: [0.8, 0.85, 1.75], n: 14 }), kugel(0.05, f, { y: 0.3, z: 0.155, s: [0.62, 1.7, 0.85], rx: 0.6, n: 10 }), kugel(0.04, f, { y: 0.375, z: 0.225, s: [0.72, 0.75, 1.65], rx: 0.5, n: 10 }), kugel(0.03, F.tinte, { y: 0.34, z: 0.125, s: [0.35, 2.2, 0.7], rx: 0.6, n: 8 }), kegel(0.026, 0.17, F.tinte, { y: 0.2, z: -0.18, rx: 2.5, n: 6 })];
+    for (const v of [-1, 1]) k.push(kegel(0.011, 0.034, f, { x: v * 0.018, y: 0.42, z: 0.195, n: 4 }), quader(0.012, 0.11, 0.2, GIFT, { x: v * 0.069, y: 0.19, z: -0.01 }), gruppe(distel(1.2), { x: v * 0.077, y: 0.185, z: -0.01, ry: Math.PI / 2 }));
+    k.push(quader(0.12, 0.014, 0.2, GIFT, { y: 0.283, z: -0.01 }));
+    const mann = [{ helm: 'schnabel', links: gruppe(waffe.schild(), { ry: -0.5 }), rechts: gruppe(waffe.schwert(), { rz: -0.25, rx: 0.5 }), umhang: true }, { helm: 'topf', links: gruppe(waffe.schild(), { ry: -0.5 }), rechts: gruppe(waffe.morgenstern(), { rz: -0.4 }), breit: 1.15 }, { helm: 'hut', links: null, rechts: gruppe(waffe.helmbarte(), { rx: 0.5 }) }][i % 3];
+    k.push(gruppe(ritter(mann), { y: 0.16, z: -0.02, s: 0.86 }));
+    return k;
+  };
+  const pferdebein = (i = 0) => [-1, 1].flatMap((v) => [rohr(0.018, 0.013, 0.17, FELL[i % 3], { x: v * 0.036, y: -0.085, n: 6 }), quader(0.026, 0.022, 0.034, F.tinte, { x: v * 0.036, y: -0.165, z: 0.004 })]);
   const nebel = () => {
     const k = [teil(new T.CylinderGeometry(0.4, 0.43, 0.05, 9), '#5b4a3c', { y: 0.025 }), teil(new T.CylinderGeometry(0.37, 0.39, 0.012, 9), '#7d6a52', { y: 0.054 })], y = 0.056;
     k.push(gruppe(ritter({ helm: 'schnabel', links: gruppe(waffe.schild(), { ry: -0.25 }), rechts: gruppe(waffe.schwert(), { rz: -0.2, rx: -0.12 }), umhang: true, breit: 1.12 }), { y, z: 0.13, s: 1.18 }));
@@ -173,26 +184,65 @@
     return [teil(rumpf, F.torf, { y: 0.045, s: [1.75, 1, 0.8] }), teil(new T.CylinderGeometry(0.137, 0.131, 0.018, 16), F.holzHell, { y: 0.094, s: [1.75, 1, 0.8] }), teil(new T.CylinderGeometry(0.112, 0.112, 0.006, 16), F.holz, { y: 0.102, s: [1.75, 1, 0.8] }),
       rohr(0.007, 0.009, 0.46, F.holzTief, { y: 0.31, n: 7 }), formen([[0.015, 0], [0.2, 0.02], [0.13, 0.2], [0.015, 0.36]], 0.012, f, { y: 0.15, ry: -0.16 }), formen([[-0.015, 0], [-0.16, 0.01], [-0.015, 0.3]], 0.012, F.papier, { y: 0.15, ry: 0.14 }), quader(0.06, 0.03, 0.004, f, { x: 0.03, y: 0.525 })];
   };
-  const wal = () => {
-    const f = '#2f6e86', k = [];
+  /** Kogge der Insel: bauchiger Rumpf, zwei Kastelle, ein Rahsegel mit Tannenwappen. Bug zeigt nach -x */
+  const kogge = () => {
+    const k = [], halb = (x) => 0.15 * Math.sqrt(Math.max(0.06, 1 - (x / 0.47) ** 2)), bord = (x) => 0.15 + 0.42 * x * x;
+    for (let i = 0; i < 9; i++) { // Spanten, zum Bug und zum Heck hin schmaler und höher
+      const x = -0.4 + i * 0.1, b = halb(x), o = bord(x);
+      k.push(quader(0.102, o + 0.05, b * 1.7, F.torf, { x, y: (o - 0.05) / 2 }));
+      for (const v of [-1, 1]) for (let j = 0; j < 3; j++) k.push(quader(0.104, 0.03, 0.014, j % 2 ? F.holzHell : F.holz, { x, y: o - 0.018 - j * 0.045, z: v * (b * 0.85 + 0.006 - j * 0.006) }));
+    }
+    k.push(quader(0.7, 0.012, 0.21, F.holzHell, { y: 0.14 }), quader(0.03, 0.3, 0.03, F.holzTief, { x: -0.47, y: 0.13, rz: 0.4 }), quader(0.03, 0.26, 0.03, F.holzTief, { x: 0.46, y: 0.12 }), rohr(0.009, 0.013, 0.26, F.holzTief, { x: -0.56, y: 0.31, rz: 1.05, n: 7 }));
+    for (const [x, b, y] of [[-0.34, 0.17, 0.235], [0.34, 0.22, 0.25]]) { // Kastelle mit Zinnen
+      k.push(quader(b, 0.02, 0.25, F.holz, { x, y }));
+      for (const v of [-1, 1]) { k.push(quader(b, 0.035, 0.014, F.holzHell, { x, y: y + 0.026, z: v * 0.118 })); for (const u of [-0.4, 0, 0.4]) k.push(quader(b * 0.2, 0.03, 0.016, F.holzHell, { x: x + u * b, y: y + 0.056, z: v * 0.118 })); }
+      for (const u of [-0.42, 0.42]) k.push(quader(0.014, 0.045, 0.24, F.holzHell, { x: x + u * b, y: y + 0.03 }));
+    }
+    k.push(rohr(0.012, 0.018, 0.78, F.holzTief, { x: 0.02, y: 0.5, n: 8 }), rohr(0.011, 0.011, 0.6, F.holzTief, { x: 0, y: 0.76, rx: Math.PI / 2, n: 7 }), rohr(0.045, 0.034, 0.06, F.holz, { x: 0.02, y: 0.86, n: 10 }));
+    for (const v of [-1, 1]) for (const x of [-0.24, 0.26]) k.push(rohr(0.0035, 0.0035, Math.hypot(0.62, x, 0.11), F.holzTief, { x: x / 2 + 0.01, y: 0.51, z: v * 0.055, rz: Math.atan2(x, 0.62), rx: v * 0.17, n: 4 }));
+    // geblähtes Segel in Bahnen, vorne und hinten sichtbar
+    const bahnen = 7, hoch = 8, b = 0.56, hh = 0.46;
+    const ort = (i, j) => { const u = i / bahnen - 0.5, v = j / hoch; return [-0.02 - Math.sin(v * Math.PI * 0.86) * 0.13 * (1 - 2.2 * u * u), 0.75 - v * hh, u * b * (1 - 0.08 * v)]; };
+    for (let i = 0; i < bahnen; i++) {
+      const p = [];
+      for (let j = 0; j < hoch; j++) { const [a, c, d, e] = [ort(i, j), ort(i + 1, j), ort(i + 1, j + 1), ort(i, j + 1)]; p.push(...a, ...e, ...d, ...a, ...d, ...c); for (const q of [a, d, e, a, c, d]) p.push(q[0] + 0.007, q[1], q[2]); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals();
+      k.push(teil(g, i % 2 ? F.rot : F.papier));
+    }
+    k.push(formen([[0, 0], [0.17, 0.02], [0.12, 0.035], [0.17, 0.06], [0, 0.07]], 0.006, F.gold, { x: 0.02, y: 0.87, ry: Math.PI }));
+    for (const x of [-0.18, -0.06, 0.06, 0.18]) for (const v of [-1, 1]) k.push(teil(new T.CylinderGeometry(0.036, 0.036, 0.012, 12), Math.abs(x) > 0.1 ? F.gold : F.papier, { x, y: bord(x) - 0.02, z: v * (halb(x) * 0.85 + 0.022), rx: Math.PI / 2 }), kugel(0.012, F.rot, { x, y: bord(x) - 0.02, z: v * (halb(x) * 0.85 + 0.03), n: 8 }));
+    return k;
+  };
+  /** Möwe, Schnabel nach -x, Flügel einzeln: v = -1 oder 1 */
+  const moewe = () => [kugel(0.05, F.papier, { s: [1.9, 0.72, 0.72], n: 12 }), kugel(0.034, F.papier, { x: -0.1, y: 0.018, n: 10 }), kegel(0.012, 0.045, F.gold, { x: -0.148, y: 0.012, rz: Math.PI / 2, n: 5 }), formen([[0.07, -0.03], [0.17, -0.045], [0.17, 0.045], [0.07, 0.03]], 0.008, F.papier, { rx: -Math.PI / 2 })];
+  const fluegel = (v) => [formen([[-0.05, 0], [0.045, 0], [0.05, 0.13], [-0.03, 0.14]], 0.009, F.papier, { rx: v * Math.PI / 2 }), formen([[-0.03, 0.14], [0.05, 0.13], [0.085, 0.27]], 0.008, '#8b9aa0', { rx: v * Math.PI / 2 })];
+  /** Atemfontäne des Wals, Ursprung am Blasloch */
+  const fontaene = () => {
+    const k = [rohr(0.018, 0.026, 0.13, F.wasserHell, { y: 0.06, n: 9 }), kugel(0.042, F.papier, { y: 0.165, n: 10 })];
+    for (let i = 0; i < 6; i++) { const a = i * 1.047; k.push(kugel(0.034, F.gischt, { x: Math.cos(a) * 0.075, y: 0.14 - (i % 2) * 0.02, z: Math.sin(a) * 0.075, n: 10 })); }
+    return k;
+  };
+  const wal = () => [...walLeib(), gruppe(fontaene(), { x: -0.1, y: 0.4 })];
+  const walLeib = () => {
+    const f = '#3c84a0', k = [];
     k.push(kugel(0.3, f, { y: 0.17, s: [1.5, 0.82, 0.95], n: 26 }), kugel(0.285, F.papier, { x: -0.04, y: 0.115, s: [1.46, 0.6, 0.94], n: 24 }));
     k.push(kugel(0.16, f, { x: 0.43, y: 0.18, s: [1.4, 0.78, 0.7], rz: 0.35 }), kugel(0.09, f, { x: 0.62, y: 0.29, s: [1.3, 0.8, 0.7], rz: 0.85 }));
     for (const v of [-1, 1]) k.push(kugel(0.11, f, { x: 0.7, y: 0.4, z: v * 0.1, s: [0.72, 0.2, 1.1], ry: v * 0.5, rz: 0.4 }), kugel(0.1, '#1c4a5c', { x: -0.12, y: 0.09, z: v * 0.28, s: [0.9, 0.2, 1.1], ry: v * 0.7, rx: v * 0.4 }), kugel(0.02, F.tinte, { x: -0.33, y: 0.2, z: v * 0.2, n: 10 }), kugel(0.007, F.papier, { x: -0.342, y: 0.208, z: v * 0.215, n: 6 }));
-    k.push(rohr(0.018, 0.026, 0.13, F.wasserHell, { x: -0.1, y: 0.46, n: 9 }));
-    for (let i = 0; i < 6; i++) { const a = i * 1.047; k.push(kugel(0.034, F.gischt, { x: -0.1 + Math.cos(a) * 0.075, y: 0.54 - (i % 2) * 0.02, z: Math.sin(a) * 0.075, n: 10 })); }
-    k.push(kugel(0.042, F.papier, { x: -0.1, y: 0.565, n: 10 }));
     return k;
   };
   const kiefer = (h, r, n = 4) => { const k = [rohr(h * 0.04, h * 0.055, h * 0.24, F.holzTief, { y: h * 0.12, n: 7 })]; for (let i = 0; i < n; i++) { const t = i / n; k.push(kegel(h * 0.29 * (1 - t * 0.68), h * 0.38, i % 2 ? '#2f8453' : F.gruenTief, { y: h * (0.33 + t * 0.62), n: 8, ry: r() * 3 })); } return k; };
   /** Schaf, Blick nach vorn (+z) */
-  const schaf = (grast = false) => {
+  const schaf = (grast = false) => [...schafLeib(), gruppe(schafKopf(), grast ? { y: 0.1, z: 0.25, rx: 0.8 } : { y: 0.31, z: 0.21, rx: 0.15 })];
+  const schafLeib = () => {
     const k = [kugel(0.15, F.papier, { y: 0.2, s: [0.92, 0.86, 1.2] })], w = '#f3f4ec';
     for (const [x, y, z, r] of [[0, 0.3, 0.06, 0.09], [0, 0.3, -0.08, 0.09], [0.09, 0.24, 0.08, 0.085], [-0.09, 0.24, 0.08, 0.085], [0.095, 0.23, -0.07, 0.09], [-0.095, 0.23, -0.07, 0.09], [0.08, 0.15, 0.1, 0.075], [-0.08, 0.15, 0.1, 0.075], [0, 0.22, -0.18, 0.07], [0, 0.24, 0.16, 0.08]]) k.push(kugel(r, w, { x, y, z, n: 12 }));
     for (const x of [-0.07, 0.07]) for (const z of [-0.09, 0.1]) k.push(rohr(0.02, 0.017, 0.13, F.tinte, { x, y: 0.06, z, n: 7 }));
+    return k;
+  };
+  const schafKopf = () => {
     const kopf = [kugel(0.07, '#24474f', { z: 0.05, s: [0.82, 0.95, 1.25], n: 14 }), kugel(0.055, F.papier, { y: 0.05, z: 0.005, n: 10 })];
     for (const v of [-1, 1]) kopf.push(kugel(0.035, F.tinte, { x: v * 0.08, y: 0.015, s: [1.3, 0.5, 0.7], rz: -v * 0.4, n: 10 }), kugel(0.013, F.papier, { x: v * 0.045, y: 0.02, z: 0.095, n: 8 }), kugel(0.007, F.tinte, { x: v * 0.049, y: 0.021, z: 0.106, n: 6 }));
-    k.push(gruppe(kopf, grast ? { y: 0.1, z: 0.25, rx: 0.8 } : { y: 0.31, z: 0.21, rx: 0.15 }));
-    return k;
+    return kopf;
   };
   const ballen = (r) => { const k = [teil(new T.CylinderGeometry(r, r, r * 1.5, 20), F.gold, { y: r, rz: Math.PI / 2 })]; for (const v of [-1, 1]) for (const [u, f] of [[0.86, F.goldHell], [0.6, F.goldTief], [0.5, F.goldHell], [0.24, F.goldTief]]) k.push(teil(new T.CylinderGeometry(r * u, r * u, 0.008, 18), f, { x: v * (r * 0.75 + (1 - u) * 0.012), y: r, rz: Math.PI / 2 })); for (const x of [-0.4, 0.4]) k.push(teil(new T.TorusGeometry(r * 1.005, 0.007, 5, 24), F.holz, { x: r * x, y: r, ry: Math.PI / 2 })); return k; };
   const garbe = () => { const k = [kegel(0.1, 0.24, F.gold, { y: 0.12, n: 9 }), teil(new T.CylinderGeometry(0.105, 0.035, 0.15, 9), F.goldHell, { y: 0.24 }), rohr(0.048, 0.048, 0.03, F.holz, { y: 0.17, n: 9 })]; for (let i = 0; i < 9; i++) { const a = i * 0.698; k.push(kegel(0.022, 0.09, i % 2 ? F.goldHell : F.gold, { x: Math.cos(a) * 0.085, y: 0.345, z: Math.sin(a) * 0.085, n: 5 })); } k.push(kegel(0.03, 0.1, F.goldHell, { y: 0.35, n: 5 })); return k; };
@@ -203,17 +253,19 @@
   const platte = (r, h, f, y) => teil(new T.CylinderGeometry(r, r * 1.012, h, 6), f, { y });
   const boden = (f, seite) => [platte(0.955, H * 0.62, seite, H * 0.31), platte(0.955, H * 0.38, f, H * 0.81)];
   const huegel = (x, z, r, h, f, n = 9) => teil(new T.SphereGeometry(r, n, 5, 0, 6.2832, 0, 1.5708), f, { x, y: H - 0.004, z, s: [1, h / r, 1] });
+  /** Standplätze der Schafe auf der Wiese */
+  const HERDE = [{ x: -0.38, y: H + 0.08, z: -0.38, s: 0.9, ry: 0.5, grast: false }, { x: 0.08, y: H, z: -0.22, s: 0.75, ry: -0.5, grast: true }, { x: -0.46, y: H + 0.03, z: 0.3, s: 0.62, ry: 2.6, grast: true }];
   const land = {
     hain: () => { const r = zufall(12), k = boden(F.gruen, F.torf); k.push(huegel(-0.4, -0.3, 0.42, 0.07, F.gruenHell), huegel(0.38, -0.12, 0.4, 0.06, F.gruenHell)); for (const [x, z, h] of [[-0.46, -0.36, 0.62], [-0.18, -0.55, 0.52], [0.12, -0.42, 0.7], [0.44, -0.32, 0.56], [0.62, 0, 0.46], [-0.66, -0.02, 0.5], [-0.3, -0.12, 0.46], [0.32, -0.05, 0.44], [-0.72, 0.24, 0.34], [0.56, 0.38, 0.38]]) k.push(gruppe(kiefer(h, r), { x, y: H, z, rz: (r() - 0.5) * 0.06 })); for (const [i, [x, z]] of [[-0.52, 0.5], [-0.42, 0.52], [-0.47, 0.5]].entries()) k.push(rohr(0.045, 0.045, 0.24, F.holz, { x, y: H + (i === 2 ? 0.125 : 0.045), z, rx: Math.PI / 2, ry: 0.4, n: 10 }), rohr(0.036, 0.036, 0.25, F.holzHell, { x, y: H + (i === 2 ? 0.125 : 0.045), z, rx: Math.PI / 2, ry: 0.4, n: 10 })); return k; },
     grube: () => { const r = zufall(8), k = boden(F.moor, F.torf); k.push(huegel(-0.34, -0.5, 0.4, 0.1, F.heide), huegel(0.34, -0.54, 0.34, 0.08, '#a9709a')); for (let i = 0; i < 16; i++) k.push(brocken(0.028 + r() * 0.018, r() > 0.5 ? '#d48fb4' : F.heide, { x: -0.62 + r() * 1.24, y: H + 0.07 * r() + 0.02, z: -0.72 + r() * 0.34 })); k.push(teil(new T.CylinderGeometry(0.2, 0.2, 0.012, 14), '#f6d3a6', { x: 0.5, y: H + 0.002, z: 0.1, s: [1, 1, 0.62] }), teil(new T.CylinderGeometry(0.15, 0.15, 0.012, 14), '#f6d3a6', { x: -0.52, y: H + 0.002, z: 0.46, s: [1.1, 1, 0.6] })); const st = [[0, 0, 3], [1, 0.08, 2], [2, 0.16, 1]]; for (const [e, , n] of st) for (let i = 0; i < n; i++) for (const z of e < 2 ? [-0.055, 0.055] : [0]) k.push(quader(0.17, 0.075, 0.1, (i + e) % 2 ? F.torfHell : '#b9764d', { x: -0.34 + (i - (n - 1) / 2) * 0.18, y: H + 0.04 + e * 0.078, z: -0.12 + z, ry: (r() - 0.5) * 0.1 })); k.push(gruppe(krug(), { x: 0.62, y: H, z: 0.4 }), gruppe(krug(), { x: 0.44, y: H, z: 0.52, s: 0.7 }), gruppe(krug(), { x: -0.72, y: H, z: 0.12, s: 0.8 })); k.push(gruppe([rohr(0.012, 0.012, 0.3, F.rot, { y: 0.25, n: 7 }), quader(0.09, 0.018, 0.02, F.rot, { y: 0.4 }), quader(0.085, 0.13, 0.014, F.grau, { y: 0.06 })], { x: 0.1, y: H, z: -0.02, rz: -0.2, ry: 0.4 })); return k; },
-    wiese: () => {
+    wiese: (ohneSchafe = false) => {
       const r = zufall(21), k = boden('#7cc7ae', '#3b7f78');
       k.push(huegel(-0.42, -0.42, 0.4, 0.09, '#9ad6bd'), huegel(-0.5, 0.36, 0.34, 0.05, '#9ad6bd'));
       // Priel, der sich durch die Wiese schlängelt
       const eck = [[0.3, -0.72, 0.13], [0.36, -0.56, 0.14], [0.47, -0.42, 0.15], [0.52, -0.26, 0.15], [0.47, -0.1, 0.15], [0.5, 0.06, 0.15], [0.6, 0.2, 0.14], [0.7, 0.32, 0.11]];
       const lauf = eck.slice(1).flatMap((b, i) => [0, 0.2, 0.4, 0.6, 0.8].map((u) => eck[i].map((v, j) => v + (b[j] - v) * u)));
       for (const [x, z, q] of lauf) k.push(teil(new T.CylinderGeometry(q + 0.045, q + 0.045, 0.012, 16), F.sand, { x, y: H + 0.001, z }), teil(new T.CylinderGeometry(q, q, 0.012, 16), F.wasser, { x, y: H + 0.007, z }), teil(new T.CylinderGeometry(q * 0.4, q * 0.4, 0.012, 14), F.wasserHell, { x, y: H + 0.01, z }));
-      k.push(gruppe(schaf(), { x: -0.38, y: H + 0.08, z: -0.38, s: 0.9, ry: 0.5 }), gruppe(schaf(true), { x: 0.08, y: H, z: -0.22, s: 0.75, ry: -0.5 }), gruppe(schaf(true), { x: -0.46, y: H + 0.03, z: 0.3, s: 0.62, ry: 2.6 }));
+      if (!ohneSchafe) for (const { grast, ...o } of HERDE) k.push(gruppe(schaf(grast), o));
       for (let i = 0; i < 26; i++) { const x = -0.75 + r() * 1.5, z = -0.7 + r() * 1.4; if (Math.abs(x) * 0.58 + Math.abs(z) > 0.86 || Math.hypot(x, z - 0.42) < 0.3 || lauf.some(([a, b, q]) => Math.hypot(x - a, z - b) < q + 0.08)) continue; k.push(kegel(0.018, 0.09, '#2f8f7c', { x, y: H + 0.045, z, n: 4 })); if (i % 3 === 0) k.push(kugel(0.024, F.rosa, { x: x + 0.03, y: H + 0.07, z, n: 8 })); }
       return k;
     },
@@ -304,6 +356,7 @@
     raubritter: { name: 'Raubritter', text: 'Die Distelbande plündert das Feld, auf dem sie lagert', bau: nebel, hoch: 0.3, dreh: 0.15 },
     taucher: { name: 'Papageitaucher', text: 'sitzt am liebsten auf Strohballen', bau: taucher, dreh: 0.6, hoch: 0.2 },
     wal: { name: 'Wal', text: 'zieht seine Runden um die Insel', bau: wal, dreh: 0.4 },
+    kogge: { name: 'Kogge', text: 'umrundet die Insel', bau: kogge, dreh: 0.4 },
     boot: { name: 'Boot', text: 'liegt vor der Küste', bau: () => boot(), dreh: 0.4 },
     hain: { name: 'Kiefernhain', text: 'liefert Holz', bau: () => feld('hain', 8), hoch: 0.72 },
     grube: { name: 'Lehmgrube', text: 'liefert Lehm', bau: () => feld('grube', 5), hoch: 0.72 },
@@ -314,5 +367,5 @@
     wueste: { name: 'Wüste', text: 'liefert nichts, hier lagern anfangs die Raubritter', bau: () => feld('geysir'), hoch: 0.72 },
     wuerfel: { name: 'Würfel', text: 'einer rot, einer weiß', bau: () => [gruppe([wuerfel(5, true)], { x: -0.3, ry: 0.4 }), gruppe([wuerfel(3, false)], { x: 0.3, z: 0.12, ry: -0.3 })], hoch: 0.6 },
   };
-  globalThis.NH3D = { F, H, CREWS, M, teile: { land, boden, zahl, steg, huette, turm, nebel, wal, boot, teil, quader, rohr, kugel, gruppe, verschmelze, zufall }, baue: (id, crew) => { const k = M[id].bau(crew); return k.isObject3D ? k : verschmelze(gruppe(k)); } };
+  globalThis.NH3D = { F, H, CREWS, M, teile: { land, boden, zahl, steg, huette, turm, nebel, wal, walLeib, fontaene, boot, kogge, moewe, fluegel, schafLeib, schafKopf, HERDE, reiter, pferdebein, teil, quader, rohr, kugel, gruppe, verschmelze, zufall }, baue: (id, crew) => { const k = M[id].bau(crew); return k.isObject3D ? k : verschmelze(gruppe(k)); } };
 })();
