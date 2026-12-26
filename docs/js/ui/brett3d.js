@@ -6,7 +6,8 @@
    und der Wechsel von Tag und Nacht laufen mit höchstens 30 Bildern je Sekunde
    und ruhen in verdeckten Tabs, bei „weniger Bewegung“, nach drei Minuten ohne Eingabe oder Zug
    und wenn das Gerät nicht nachkommt. Für den Ton meldet das Brett 'nebelholm:brett' am Dokument,
-   detail.was ist wal-auf, wal-ab, abend, morgen, reiter-los (mit dauer in ms) oder reiter-da. */
+   detail.was ist wal-auf, wal-ab, abend, morgen, reiter-los (mit dauer in ms), reiter-da,
+   bau-los (mit dauer und art), bau-fertig oder karren (mit rohstoff und dauer). */
 (() => {
   const NH = globalThis.NH;
   const T = globalThis.THREE, B = globalThis.NH3D;
@@ -46,7 +47,7 @@
   const insWasser = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
-      if (!nass.has(m.material)) { const n = m.material.clone(); n.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -WASSER)]; nass.set(m.material, n); }
+      if (!nass.has(m.material)) { const n = m.material.clone(); if (m.material.type === 'MeshStandardMaterial') B.teile.saum(n); n.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -WASSER)]; nass.set(m.material, n); }
       m.material = nass.get(m.material); m.castShadow = false; // der Schattenwurf wird nicht laufend neu berechnet
     });
     return g;
@@ -54,43 +55,26 @@
   /** Tageslauf in Sekunden: heller Tag, Abend, Nacht, Morgen */
   const TAG = { hell: 220, abend: 50, nacht: 100, morgen: 50 }, TAGLANG = TAG.hell + TAG.abend + TAG.nacht + TAG.morgen;
   const nachtUm = (uhr) => { const t = uhr % TAGLANG, a = TAG.hell, b = a + TAG.abend, c = b + TAG.nacht; return t < a ? 0 : t < b ? sanft((t - a) / TAG.abend) : t < c ? 1 : 1 - sanft((t - c) / TAG.morgen); };
-  const LICHT = { himmel: ['#fff6e4', '#a9b8ef'], boden: ['#3d7f86', '#27406e'], sonne: ['#fff0d2', '#a6b9ff'], meer: ['#0e5a66', '#0a2f49'], flach: ['#ffffff', '#6f86b4'] };
+  const LICHT = { himmel: ['#dcecff', '#a9b8ef'], boden: ['#7a6f58', '#27406e'], sonne: ['#ffe9c4', '#a6b9ff'], meer: ['#0e5a66', '#0a2f49'], flach: ['#ffffff', '#6f86b4'] };
   for (const k in LICHT) LICHT[k] = LICHT[k].map((f) => new T.Color(f));
   const sanft = (u) => { u = klemme(u, 0, 1); return u * u * (3 - 2 * u); };
 
+  /* ---------- Grafikstufen ---------- */
+  const STUFEN = {
+    fein: { dichte: 2, schatten: 4096, boden: true, glanz: true, grob: false, klein: true },
+    mittel: { dichte: 1.6, schatten: 2048, boden: false, glanz: true, grob: false, klein: true },
+    sparsam: { dichte: 1, schatten: 1024, boden: false, glanz: false, grob: true, klein: false },
+  };
+  let wunsch = merk.lies('grafik', 'auto'), gebremst = null;
+  if (wunsch !== 'auto' && !STUFEN[wunsch]) wunsch = 'auto';
+  const stufenName = () => (wunsch !== 'auto' ? wunsch : gebremst || (matchMedia('(pointer: coarse)').matches ? 'mittel' : 'fein'));
+  const G3 = () => STUFEN[stufenName()];
+
   /* ---------- Vorrat fertiger Modelle ---------- */
   const lager = new Map();
-  const modell = (name, bau) => { if (!lager.has(name)) lager.set(name, verschmelze(gruppe(bau()))); return lager.get(name).clone(); };
+  const modell = (name, bau, fuss) => { if (!lager.has(name)) lager.set(name, verschmelze(gruppe(bau()), fuss)); return lager.get(name).clone(); };
 
-  /** Oberfläche eines Landfelds: Grundton mit Linolschnitt-Kerben, wird im Gerät gezeichnet */
-  const BODEN = {
-    hain: { grund: F.gruen, kerben: [['#62b06c', 300, 26, 0.1], ['#2e7d4f', 260, 24, 0.1]] },
-    grube: { grund: F.moor, kerben: [['#c98455', 210, 44, 0], ['#8c4c2e', 230, 48, 0]] },
-    wiese: { grund: '#7cc7ae', kerben: [['#a9dcc0', 380, 20, -1.2], ['#4fa898', 300, 18, -1.15]] },
-    halm: { grund: F.gold, kerben: [['#f8d469', 420, 26, -1.05], ['#c98b2b', 320, 22, -0.95]] },
-    basalt: { grund: '#5f5794', kerben: [['#7d74b3', 200, 34, 0.5], ['#463d78', 230, 32, 0.35]] },
-    geysir: { grund: '#ecd2ad', kerben: [['#f8e7c9', 210, 46, 0.2], ['#d9ab84', 210, 44, 0.2]] },
-  };
-  const boeden = new Map();
-  const bodenStoff = (art) => {
-    if (boeden.has(art)) return boeden.get(art);
-    const g = 512, c = document.createElement('canvas'), d = BODEN[art] || BODEN.geysir, q = zufall(art.length * 77 + 5);
-    c.width = c.height = g;
-    const x = c.getContext('2d');
-    x.fillStyle = d.grund; x.fillRect(0, 0, g, g);
-    for (const [farbe, n, lang, winkel] of d.kerben) {
-      x.fillStyle = farbe;
-      for (let i = 0; i < n; i++) {
-        const l = lang * (0.6 + q() * 0.8), w = winkel + (q() - 0.5) * 0.25, b = 1.5 + q() * 2.2;
-        x.save(); x.translate(q() * g, q() * g); x.rotate(w);
-        x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l / 2, b, l, 0); x.quadraticCurveTo(l / 2, -b, 0, 0); x.fill(); x.restore();
-      }
-    }
-    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
-    const m = new T.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0 });
-    boeden.set(art, m);
-    return m;
-  };
+  const { BODEN } = B;
   const sechseck = (() => { // Spitze nach hinten, Bildkoordinaten aus der Lage
     const g = new T.CircleGeometry(0.952, 6, Math.PI / 2); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position, u = g.attributes.uv;
@@ -99,11 +83,19 @@
   })();
 
   const RAUCH = new T.Color('#f3efe6'), STAUB = new T.Color('#d8bd92'), GLUT = new T.Color('#ff9a52');
+  /** Viele gleiche Dinge in einem Zug zeichnen. setze(Liste von Matrizen) */
+  const vielfach = (bau, max, schatten = true) => {
+    const g = new T.Group(), netze = verschmelze(gruppe(bau()), 0).children.map((m) => { const n = new T.InstancedMesh(m.geometry, m.material, max); n.frustumCulled = false; n.count = 0; n.castShadow = schatten && m.castShadow; n.receiveShadow = m.receiveShadow; g.add(n); return n; });
+    g.userData.setze = (liste) => { for (const n of netze) { n.count = Math.min(max, liste.length); for (let i = 0; i < n.count; i++) n.setMatrixAt(i, liste[i]); n.instanceMatrix.needsUpdate = true; } };
+    return g;
+  };
+  const lage = (x, y, z, ry = 0, s = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s));
+  const streu = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
   /** Kopf des Schafs zwischen aufrecht (0) und am Boden (1) */
   const kopfhaltung = ({ kopf, tief }, nick = 0) => { kopf.position.set(0, 0.31 - tief * 0.21, 0.21 + tief * 0.04); kopf.rotation.x = 0.15 + tief * 0.65 + nick; };
-  const landfeld = (art, spiegel) => {
-    const g = new T.Group(), m = modell('brett-' + art, () => B.teile.land[art](true));
-    const b = new T.Mesh(sechseck, bodenStoff(art)); b.position.y = OBEN - 0.002; b.receiveShadow = true;
+  const landfeld = (art, spiegel, mitMuehle) => {
+    const g = new T.Group(), m = modell('brett-' + art, () => B.teile.land[art](true), H);
+    const b = new T.Mesh(sechseck, B.bodenBild(art, B.teile.land[art](), G3().boden)); b.position.y = OBEN - 0.002; b.receiveShadow = true;
     g.add(m, b);
     if (art === 'wiese') g.userData.schafe = B.teile.HERDE.map((o) => {
       const s = new T.Group(), kopf = modell('schafkopf', () => B.teile.schafKopf());
@@ -111,6 +103,10 @@
       const tier = { g: s, kopf, heim: o, tief: o.grast ? 1 : 0, soll: o.grast ? 1 : 0, uhr: 0, naechste: 2 + Math.random() * 6 };
       kopfhaltung(tier); return tier;
     });
+    if (mitMuehle) {
+      const w = new T.Group(), rad = modell('windrad', () => B.teile.windrad());
+      rad.position.set(0, 0.44, 0.18); w.add(modell('muehle', () => B.teile.muehle(), 0), rad); w.position.set(0.44, H, -0.26); w.rotation.y = spiegel ? 0.45 : -0.45; w.scale.setScalar(1.05); m.add(w); g.userData.rad = rad;
+    }
     /** Ernte: das Feld federt in der Höhe, Bäume und Halme wiegen sich, der Boden bleibt liegen */
     m.matrixAutoUpdate = false;
     g.userData.wiege = (u) => { const a = (1 - u) ** 1.5, hoch = 1 + Math.sin(u * Math.PI * 5) * 0.2 * a, quer = art === 'hain' || art === 'halm' ? Math.sin(u * Math.PI * 7) * 0.22 * a : 0; m.matrix.set(1, quer, 0, -quer * H, 0, hoch, 0, H * (1 - hoch), 0, 0, 1, 0, 0, 0, 0, 1); m.matrixWorldNeedsUpdate = true; };
@@ -155,7 +151,7 @@
       this.dreh = 0; this.neigung = NEIGUNG; this.kipp = NEIGUNG; this.k = 1; this.schub = { x: 0, z: 0 };
       this.himmel = new T.HemisphereLight('#fff6e4', '#3d7f86', 0.62); this.szene.add(this.himmel);
       this.sonne = new T.DirectionalLight('#fff0d2', 0.86);
-      this.sonne.castShadow = true; this.sonne.shadow.mapSize.set(2048, 2048); this.sonne.shadow.bias = -0.0008; this.sonne.shadow.normalBias = 0.02;
+      this.sonne.castShadow = true; this.sonne.shadow.bias = -0.0008; this.sonne.shadow.normalBias = 0.02;
       this.szene.add(this.sonne, this.sonne.target);
       this.stege = new Map(); this.bauten = new Map(); this.zahlen = new Map(); this.schilder = [];
       this.lWahl = new T.Group(); this.lGeist = new T.Group(); this.szene.add(this.lWahl, this.lGeist);
@@ -179,10 +175,11 @@
           b.start ??= zeit + (b.warte || 0);
           const u = klemme((zeit - b.start) / b.dauer, 0, 1);
           b.tu(u);
-          if (b.schatten) this.schattenNeu = true;
+          if (b.schatten && (u >= 1 || stufenName() === 'fein' || this.zaehler % 3 === 0)) this.schattenNeu = true;
           if (u >= 1) { this.bewegungen.delete(b); b.ende?.(); }
         }
         if (this.schattenNeu) { r3.shadowMap.needsUpdate = true; this.schattenNeu = false; }
+        this.zaehler = (this.zaehler || 0) + 1;
         const lebt = this.lebt(), seit = Math.min(0.12, (zeit - (this.letztes || zeit)) / 1000); this.letztes = zeit;
         if (lebt) this.lebe(zeit); else this.zuletzt = 0;
         this.qualme(seit);
@@ -197,7 +194,7 @@
     baue(s) {
       const t = (this.t = NH.topo(s.karte)), felder = s.karte.felder;
       this.karte = s.karte;
-      if (this.insel) this.szene.remove(this.insel);
+      if (this.insel) { this.szene.remove(this.insel); this.see?.userData.raeume(); }
       const insel = (this.insel = new T.Group());
       this.szene.add(insel);
       for (const m of [this.stege, this.bauten]) { for (const x of m.values()) this.szene.remove(x.el); m.clear(); }
@@ -209,23 +206,16 @@
       this.halb = { x: (x1 - x0) / 2, z: (z1 - z0) / 2 };
 
       // Meer, Flachwasser, Strand
-      const eben = (radius, farbe, y) => { const g = new T.CircleGeometry(radius, 6, Math.PI / 2); g.rotateX(-Math.PI / 2); const m = new T.InstancedMesh(g, flach(farbe), land.length); land.forEach((f, i) => m.setMatrixAt(i, new T.Matrix4().makeTranslation(f.x, y, f.y))); return m; };
-      const ufer = [eben(1.62, '#1a7580', -0.08), eben(1.36, '#8fd0cc', -0.07)]; insel.add(...ufer);
-      this.flachen = ufer.map((m) => [m.material, m.material.color.clone()]); this.scheiben = [];
-      insel.add(verschmelze(gruppe(land.map((f) => teil(new T.CylinderGeometry(1.16, 1.27, 0.12, 6), F.sand, { x: f.x, y: -0.005, z: f.y })))));
-      const see = new T.Mesh(new T.CircleGeometry(30, 48), new T.ShadowMaterial({ opacity: 0.2 }));
-      see.rotation.x = -Math.PI / 2; see.position.set(this.mitte.x, -0.06, this.mitte.z); see.receiveShadow = true; insel.add(see);
-      const q = zufall(17), wellen = [];
-      for (let i = 0; i < 150; i++) {
-        const x = this.mitte.x + (q() - 0.5) * 22, z = this.mitte.z + (q() - 0.5) * 20;
-        if (land.some((f) => Math.hypot(f.x - x, f.y - z) < 1.9)) continue;
-        const l = 0.2 + q() * 0.35, f = new T.Shape(); f.moveTo(-l, 0); f.quadraticCurveTo(0, 0.035, l, 0); f.quadraticCurveTo(0, -0.035, -l, 0);
-        wellen.push(teil(new T.ShapeGeometry(f, 6), '#1f7c88', { x, y: -0.075, z, rx: -Math.PI / 2, leuchtet: true }));
-      }
-      const wogen = verschmelze(gruppe(wellen)); insel.add(wogen);
-      wogen.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); this.flachen.push([m.material, m.material.color.clone()]); } });
+      this.flachen = []; this.scheiben = [];
+      const st = G3();
+      insel.add(B.strand(land, this.mitte, this.halb, st.grob));
+      const klippen = this.streueStrand(land, s, t, insel, st);
+      this.see = B.meer(land, this.mitte, this.halb, WASSER - 0.002, st.glanz, klippen); insel.add(this.see);
+      let halme = 0;
+      const see = new T.Mesh(new T.CircleGeometry(30, 48), new T.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
+      see.rotation.x = -Math.PI / 2; see.position.set(this.mitte.x, WASSER, this.mitte.z); see.receiveShadow = true; see.renderOrder = -2; insel.add(see);
 
-      for (const f of land) { const m = landfeld(felder[f.i].land, (f.i * 7 + 3) % 5 > 2); m.position.set(f.x, 0, f.y); insel.add(m); this.landschaft.set(f.i, m); }
+      for (const f of land) { const m = landfeld(felder[f.i].land, (f.i * 7 + 3) % 5 > 2, felder[f.i].land === 'halm' && halme++ % 2 === 0); m.position.set(f.x, 0, f.y); insel.add(m); this.landschaft.set(f.i, m); }
       this.haefen(s, t, insel);
       this.deko(land, insel);
 
@@ -248,9 +238,28 @@
       this.nebelFeld = null; this.nebelEl.visible = true; this.ritt = null;
       for (const x of this.reiter || []) x.g.visible = false;
       const w = Math.hypot(this.halb.x, this.halb.z) + 1.2, so = this.sonne;
-      so.position.set(this.mitte.x - 6, 11, this.mitte.z + 5); so.target.position.set(this.mitte.x, 0, this.mitte.z);
+      so.position.set(this.mitte.x - 7, 10, this.mitte.z + 4.4); so.target.position.set(this.mitte.x, 0, this.mitte.z);
       Object.assign(so.shadow.camera, { left: -w, right: w, top: w, bottom: -w, near: 1, far: 26 }); so.shadow.camera.updateProjectionMatrix();
+      if (so.shadow.mapSize.x !== st.schatten) { so.shadow.mapSize.set(st.schatten, st.schatten); so.shadow.map?.dispose(); so.shadow.map = null; }
       this.passeAn();
+    }
+
+    /** Halme, Steine, Muscheln, Treibholz und Klippen rund um die Insel, immer am selben Platz */
+    streueStrand(land, s, t, insel, st) {
+      const d = B.kueste(land), q = zufall(land.length * 31 + 5), dinge = { halme: [], steine: [], muschel: [], treibholz: [], fass: [], klippe: [] }, klippen = [];
+      const haefen = (s.karte.haefen || []).map((hf) => { const k = t.kanten[hf.kante], mx = Math.sqrt(3) * (hf.feld[0] + hf.feld[1] / 2), mz = 1.5 * hf.feld[1], l = Math.hypot(mx - k.x, mz - k.y) || 1; return [k.x + ((mx - k.x) / l) * 0.72, k.y + ((mz - k.y) / l) * 0.72]; });
+      for (let i = 0; i < 2600; i++) {
+        const x = this.mitte.x + (q() * 2 - 1) * (this.halb.x + 0.9), z = this.mitte.z + (q() * 2 - 1) * (this.halb.z + 0.9), e = d(x, z), r = q(), w = q() * 6.28;
+        if (e < 0.1 || e > 0.85) continue;
+        if (t.ecken.some((k) => Math.hypot(k.x - x, k.y - z) < 0.42) || haefen.some(([a, b]) => Math.hypot(a - x, b - z) < 0.6)) continue;
+        const y = B.strandHoehe(e, x, z);
+        if (e > 0.62) { if (r < 0.05 && klippen.length < 9 && klippen.every(([a, b]) => Math.hypot(a - x, b - z) > 1.6)) { const g = 0.7 + q() * 0.6; klippen.push([x, z, 0.14 * g]); dinge.klippe.push(lage(x, WASSER - 0.02, z, w, g)); } continue; }
+        if (y < 0.0) { if (y > -0.03 && r < 0.06) dinge.treibholz.push(lage(x, y, z, w, 0.8 + q() * 0.4)); continue; }
+        if (!st.klein && r < 0.5) continue;
+        if (r < 0.62) { if (e < 0.24) dinge.halme.push(lage(x, y - 0.005, z, w, 0.7 + q() * 0.7)); } else if (r < 0.76) dinge.steine.push(lage(x, y, z, w, 0.4 + q() * 0.6)); else if (r < 0.9) dinge.muschel.push(lage(x, y, z, w, 0.8 + q() * 0.5)); else if (r < 0.915) dinge.fass.push(lage(x, y - 0.01, z, w, 1));
+      }
+      for (const [was, liste] of Object.entries(dinge)) if (liste.length) { const v = vielfach(B.teile.strandgut[was], liste.length); v.userData.setze(liste); insel.add(v); }
+      return klippen;
     }
 
     haefen(s, t, insel) {
@@ -323,6 +332,11 @@
       const pg = new T.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
       this.schein = new T.InstancedMesh(pg, new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }), 60);
       this.schein.frustumCulled = false; this.schein.count = 0; insel.add(this.schein);
+      this.tuch = new T.PlaneGeometry(0.2, 0.2, 7, 1); this.tuch.translate(0.1, -0.1, 0);
+      this.zubehoer = { stand: [0, 1, 2].map((i) => vielfach(() => B.teile.marktstand(i), 40)), garten: vielfach(() => B.teile.garten(), 24), mast: vielfach(() => [rohr(0.007, 0.01, 0.5, F.holzTief, { y: 0.25, n: 6 }), B.teile.kugel(0.014, F.messing, { y: 0.505, n: 8 })], 60) };
+      this.leute = [0, 1, 2].map((i) => vielfach(() => B.teile.mensch(i), 30, false)); this.bewohner = [];
+      insel.add(...this.zubehoer.stand, this.zubehoer.garten, this.zubehoer.mast, ...this.leute);
+      this.fahnen = new Map(); this.anbauten = new Map(); this.wehe(0);
       this.nacht = null; this.tageszeit(0);
       // vorne rechts ist das Schiff gleich zu sehen
       this.meer = { weg: this.bahnLang * 0.1, uhr: 0, tauch: null };
@@ -342,9 +356,15 @@
       this.zuletzt = zeit;
       // Kommt das Gerät dauerhaft nicht auf neun Bilder je Sekunde, bleibt das Meer still
       if (!this.bewegungen.size && !this.finger.size) this.schnitt = (this.schnitt ?? TAKT) * 0.97 + Math.min(seit, 1000) * 0.03;
-      if (this.schnitt > (this.grenze ?? 110)) { this.traege = true; return; }
+      const grenze = this.grenze ?? (stufenName() === 'sparsam' ? 110 : 62);
+      if (this.schnitt > grenze) { // erst eine Stufe sparsamer zeichnen, zuletzt die Bewegung anhalten
+        this.schnitt = undefined;
+        if (wunsch === 'auto' && stufenName() !== 'sparsam') { gebremst = stufenName() === 'fein' ? 'mittel' : 'sparsam'; setTimeout(() => this.neuBauen()); }
+        else if (stufenName() === 'sparsam' || wunsch !== 'auto') { if (seit > 110) this.traege = true; }
+        return;
+      }
       const dt = Math.min(0.12, seit / 1000);
-      this.meer.uhr += dt; this.fahre(dt); this.tauche(dt); this.fliege(dt); this.weide(dt); this.heize(dt); this.tageszeit(this.meer.uhr);
+      this.meer.uhr += dt; this.fahre(dt); this.tauche(dt); this.fliege(dt); this.weide(dt); this.heize(dt); this.drehe(dt); this.wandle(dt); this.tageszeit(this.meer.uhr);
     }
     schiffOrt(weg) { return this.bahn.getPointAt((((weg / this.bahnLang) % 1) + 1) % 1); }
     fahre(dt) {
@@ -427,6 +447,29 @@
       }
     }
     wolke(x, y, z, o) { if (this.wolken.liste.length < 240) this.wolken.liste.push({ x, y, z, t: 0, ...o }); }
+    /** Windmühlen und Fahnen */
+    drehe(dt) {
+      for (const g of this.landschaft.values()) if (g.userData.rad) g.userData.rad.rotation.z -= dt * 0.9;
+      this.wehe(this.meer.uhr);
+    }
+    /** Alle Fahnen teilen sich ein Tuch, das hier in Wellen gelegt wird */
+    wehe(uhr) {
+      const p = this.tuch.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 26 - uhr * 5.2) * 0.022 * (x / 0.2)); }
+      p.needsUpdate = true;
+    }
+    /** Bewohner schlendern vor ihrem Ort auf und ab */
+    wandle(dt) {
+      if (!this.leute) return;
+      const listen = [[], [], []];
+      this.bewohner.forEach((b, i) => {
+        b.uhr += dt;
+        const u = b.uhr * b.tempo, a = Math.sin(u), steht = Math.abs(a) > 0.93, w = b.w + a * b.weit, sinn = Math.cos(u) > 0 ? 1 : -1;
+        const x = b.x + Math.cos(w) * b.r, z = b.z + Math.sin(w) * b.r, ry = steht ? -w - Math.PI / 2 + Math.PI : -w + (sinn > 0 ? 0 : Math.PI);
+        listen[i % 3].push(lage(x, H - 0.012 + (steht ? 0 : Math.abs(Math.sin(b.uhr * 9)) * 0.01), z, ry, 1.15));
+      });
+      this.leute.forEach((l, i) => l.userData.setze(listen[i]));
+    }
     /** Schornsteine der Siedlungen und Städte */
     heize(dt) {
       for (const k of this.kamine || []) if ((k.uhr -= dt) < 0) { k.uhr = 0.34 + Math.random() * 0.08; this.wolke(k.x, k.y, k.z, { dauer: 2.1, gross: 0.056 + Math.random() * 0.012, vy: 0.19, vx: 0.075 + Math.random() * 0.02, farbe: RAUCH }); }
@@ -441,18 +484,20 @@
     }
     tageszeit(uhr) {
       const n = nachtUm(uhr), alt = this.nacht;
+      this.see.material.uniforms.uhr.value = uhr;
       if (n > 0) { const l = this.schein, i = l.count - 1, p = this.schiff.position; if (i >= 0) { l.setMatrixAt(i, new T.Matrix4().makeScale(1.3, 1, 1.3).setPosition(p.x, WASSER + 0.02, p.z)); l.instanceMatrix.needsUpdate = true; } }
       if (alt != null && Math.abs(alt - n) < 0.003 && !(n !== alt && (n === 0 || n === 1))) return;
       if (alt === 0 && n > 0) melde('abend');
       if (alt === 1 && n < 1) melde('morgen');
       this.nacht = n;
       const rot = Math.sin(n * Math.PI), mische = (ziel, [a, b]) => ziel.copy(a).lerp(b, n); // rot: Abend- und Morgenglut
-      mische(this.himmel.color, LICHT.himmel); mische(this.himmel.groundColor, LICHT.boden); this.himmel.intensity = 0.62 - n * 0.16;
-      mische(this.sonne.color, LICHT.sonne).lerp(GLUT, rot * 0.55); this.sonne.intensity = 0.86 - n * 0.5;
+      mische(this.himmel.color, LICHT.himmel); mische(this.himmel.groundColor, LICHT.boden); this.himmel.intensity = 0.56 - n * 0.1;
+      mische(this.sonne.color, LICHT.sonne).lerp(GLUT, rot * 0.55); this.sonne.intensity = 1.02 - n * 0.64;
       const ton = mische(new T.Color(), LICHT.flach);
       for (const [stoff, farbe] of this.flachen) stoff.color.copy(farbe).multiply(ton);
       for (const s of this.scheiben) s.emissiveIntensity = n * 0.45; // Zahlen bleiben gut lesbar
       this.schein.material.opacity = n * 0.9; this.schein.visible = n > 0.02;
+      const u = this.see.material.uniforms; u.nacht.value = n; u.ton.value.copy(ton); mische(u.tief.value, LICHT.meer); u.glanz.value.copy(this.sonne.color);
       const kasten = this.el.parentElement;
       if (kasten) { this.kasten = kasten; kasten.style.backgroundColor = n ? '#' + mische(new T.Color(), LICHT.meer).getHexString() : ''; }
     }
@@ -466,6 +511,119 @@
       });
       l.count = i + 1; l.instanceMatrix.needsUpdate = true; // der letzte Schein gehört dem Schiff
       const p = this.schiff.position; l.setMatrixAt(i, m.makeScale(1.3, 1, 1.3).setPosition(p.x, WASSER + 0.02, p.z));
+    }
+
+    /* ---------- Orte wachsen ---------- */
+    /** Freie Seiten eines Bauplatzes, zwischen den Wegen. Nicht dort, wo die Zahl eines Feldes liegt */
+    seiten(o) {
+      const t = this.t, e = t.ecken[o], w = e.ecken.map((n) => Math.atan2(t.ecken[n].y - e.y, t.ecken[n].x - e.x)).sort((a, b) => a - b);
+      const rang = { halm: 1, wiese: 2, grube: 3, hain: 4, geysir: 5, basalt: 6 };
+      return w.map((a, i) => { const b = i + 1 < w.length ? w[i + 1] : w[0] + Math.PI * 2; return (a + b) / 2; }).map((a) => {
+        const x = e.x + Math.cos(a) * 0.5, z = e.y + Math.sin(a) * 0.5, f = t.felder.find((q) => Math.hypot(q.x - x, q.y - z) < 0.8);
+        return { a, rang: Math.sin(a) < -0.9 && f ? 99 : f && this.karte.felder[f.i].land !== 'meer' ? rang[this.karte.felder[f.i].land] || 7 : 0 };
+      }).filter((q) => q.rang < 99).sort((a, b) => a.rang - b.rang);
+    }
+    /** Mit der Zeit kommen Garten oder Marktstand, Bewohner, Fahnen und ein weiteres Haus dazu */
+    wachse(s) {
+      const stand = [[], [], []], garten = [], mast = [], leute = [], fahnen = new Map(), haus = new Map(), alt = new Map(this.bewohner.map((b) => [b.name, b]));
+      this.seit ||= new Map();
+      for (const [o, b] of Object.entries(s.ecken)) {
+        const schl = o + b.art; if (!this.seit.has(schl)) this.seit.set(schl, this.gezeigt ? s.zug : 0);
+        const alter = s.zug - this.seit.get(schl), stadt = b.art === 'turm', reife = (alter > 6) + (alter > 18) + (alter > 34), e = this.t.ecken[o], seiten = this.seiten(o), r = stadt ? 0.47 : 0.41, n = +o;
+        const wo = (i, q = r) => { const a = seiten[i % seiten.length].a; return [e.x + Math.cos(a) * q, e.y + Math.sin(a) * q, a]; };
+        const mensch = (i, k) => { const name = o + '-' + k, [, , a] = wo(i); leute.push(alt.get(name) || { name, x: e.x, z: e.y, w: a, r: r + 0.1 + k * 0.015, weit: 0.42, tempo: 0.28 + streu(n + k) * 0.16, uhr: streu(n * 3 + k) * 40 }); };
+        const blick = (a) => -a + Math.PI / 2; // die Vorderseite zeigt vom Ort weg
+        // Fahne: an der Siedlung am Brunnenplatz, in der Stadt neben dem Tor
+        const fx = e.x + (stadt ? 0.2 : 0.2), fz = e.y + (stadt ? 0.34 : 0.2);
+        if (reife || stadt || this.wappenVon(s, b.p)) { mast.push(lage(fx, H - 0.03, fz, 0, stadt ? 1.15 : 0.95)); if (!fahnen.has(b.p)) fahnen.set(b.p, []); fahnen.get(b.p).push(lage(fx, H - 0.03 + (stadt ? 0.565 : 0.465), fz, 0, stadt ? 1.1 : 0.9)); }
+        if (!seiten.length) continue;
+        if (stadt) { if (reife) { const [x, z, a] = wo(0); stand[n % 3].push(lage(x, H - 0.012, z, blick(a), 1.05)); mensch(0, 0); } if (reife > 1) { const [x, z, a] = wo(1, r + (seiten.length < 2 ? 0.15 : 0)); stand[(n + 1) % 3].push(lage(x, H - 0.012, z, blick(a), 1.05)); mensch(1, 1); } if (reife > 2) mensch(0, 2); }
+        else { if (reife) { const [x, z, a] = wo(0); garten.push(lage(x, H - 0.012, z, blick(a), 1)); } if (reife > 1) mensch(0, 0); if (reife > 2 && seiten.length > 1) { const [x, z, a] = wo(1, 0.4); haus.set(o, { crew: s.spieler[b.p].crew, x, z, ry: blick(a) }); mensch(0, 1); } }
+      }
+      this.zubehoer.stand.forEach((v, i) => v.userData.setze(stand[i])); this.zubehoer.garten.userData.setze(garten); this.zubehoer.mast.userData.setze(mast);
+      this.bewohner = G3().klein ? leute : leute.slice(0, 8); this.wandle(0);
+      for (const [o, a] of this.anbauten) if (haus.get(o)?.crew !== a.crew) { this.insel.remove(a.el); this.anbauten.delete(o); }
+      for (const [o, q] of haus) if (!this.anbauten.has(o)) {
+        const el = modell('anbau-' + q.crew, () => { const [, f, tief] = B.teile.CREWS[q.crew]; return B.teile.fachwerk(0.12, 0.15, 0.08, f, tief, { kamin: true }); }, 0);
+        el.position.set(q.x, H - 0.012, q.z); el.rotation.y = q.ry; el.scale.setScalar(1.15); this.insel.add(el); this.anbauten.set(o, { crew: q.crew, el });
+        if (this.gezeigt) this.errichte(el, q.x, q.z, 0.15, 0.24, 1);
+      }
+      // Fahnentuch je Spieler, mit eigenem Wappen oder in den Farben der Mannschaft
+      for (const [p, f] of this.fahnen) if (!fahnen.has(p)) f.netz.count = 0;
+      for (const [p, liste] of fahnen) {
+        const name = s.spieler[p].crew + JSON.stringify(s.spieler[p].wappen || null); let f = this.fahnen.get(p);
+        if (!f || f.name !== name) {
+          if (f) { this.insel.remove(f.netz); f.netz.material.map.dispose(); f.netz.material.dispose(); }
+          const bild = new T.CanvasTexture(this.wappenVon(s, p) || this.mannschaftsTuch(s.spieler[p].crew)); bild.encoding = T.sRGBEncoding;
+          const netz = new T.InstancedMesh(this.tuch, new T.MeshStandardMaterial({ map: bild, side: T.DoubleSide, roughness: 0.9 }), 12); netz.frustumCulled = false; netz.castShadow = true;
+          f = { name, netz }; this.fahnen.set(p, f); this.insel.add(netz);
+        }
+        f.netz.count = Math.min(12, liste.length); liste.slice(0, 12).forEach((m, i) => f.netz.setMatrixAt(i, m)); f.netz.instanceMatrix.needsUpdate = true;
+      }
+    }
+    wappenVon(s, p) { try { return (typeof NH.wappenBild === 'function' && s.spieler[p].wappen && NH.wappenBild(s.spieler[p])) || null; } catch { return null; } }
+    mannschaftsTuch(crew) {
+      const c = document.createElement('canvas'), [, f, tief] = B.teile.CREWS[crew], x = c.getContext('2d'); c.width = c.height = 64;
+      x.fillStyle = f; x.fillRect(0, 0, 64, 64); x.fillStyle = tief; x.fillRect(0, 0, 64, 9); x.fillRect(0, 55, 64, 9); x.fillStyle = crew === 'moewe' ? '#2f6e86' : F.papier; x.beginPath(); x.moveTo(32, 14); x.lineTo(48, 32); x.lineTo(32, 50); x.lineTo(16, 32); x.fill(); x.fillStyle = f; x.beginPath(); x.arc(32, 32, 6, 0, 7); x.fill();
+      return c;
+    }
+    /** Neues Gebäude: Gerüst steht, das Haus wächst, Staub und Hammerschläge, dann fällt das Gerüst */
+    errichte(el, x, z, q, hoch, leise) {
+      if (ruhig()) { this.male(true); return; }
+      const g = modell('geruest' + q, () => B.teile.geruest(q, hoch), 0), y = H - 0.02, s = el.scale.clone(), dauer = 2000; let staub = 0;
+      g.position.set(x, y, z); this.szene.add(g); el.scale.y = 0.001;
+      if (!leise) melde('bau-los', { dauer, art: q > 0.35 ? 'turm' : 'huette' });
+      this.bewege({ dauer, schatten: true, tu: (u) => {
+        g.scale.y = Math.max(0.001, sanft(u / 0.16) * (1 - sanft((u - 0.86) / 0.14)));
+        const w = klemme((u - 0.14) / 0.68, 0, 1), takt = w * 7, stoss = Math.floor(takt) + sanft((takt % 1) * 2.2); // in Schüben, passend zu den Hammerschlägen
+        el.scale.set(s.x, Math.max(0.001, s.y * Math.min(1, stoss / 7)), s.z);
+        if (u < 0.85 && u - staub > 0.045) { staub = u; const a = Math.random() * 6.28; this.wolke(x + Math.cos(a) * q, H + 0.04, z + Math.sin(a) * q, { dauer: 0.8, gross: 0.075, vy: 0.14, vx: 0, farbe: STAUB }); }
+      }, ende: () => { this.szene.remove(g); el.scale.copy(s); this.schattenNeu = true; if (!leise) melde('bau-fertig'); if (!this.lebt()) this.wolken.liste.length = 0; } });
+    }
+
+    /* ---------- Karren ---------- */
+    fahrweg(starts, ziel, s) {
+      const t = this.t, kosten = new Map(starts.map((e) => [e, 0])), vor = new Map(), offen = new Set(starts);
+      while (offen.size) {
+        const e = [...offen].reduce((x, y) => (kosten.get(y) < kosten.get(x) ? y : x)); offen.delete(e);
+        if (e === ziel) { const w = []; for (let k = e; k != null; k = vor.get(k)) w.unshift(k); return w; }
+        for (const n of t.ecken[e].ecken) { const k = kosten.get(e) + 1 + (s.ecken[n] && n !== ziel ? 5 : 0); if (k < (kosten.get(n) ?? Infinity)) { kosten.set(n, k); vor.set(n, e); offen.add(n); } }
+      }
+      return null;
+    }
+    karren(weg, rohstoff, s, warte = 0) {
+      if (!weg || weg.length < 2 || !this.lebt()) return;
+      const t = this.t, p = [], v = new T.Vector3(), steg = (a, b) => s.kanten[t.ecken[a].kanten[t.ecken[a].ecken.indexOf(b)]] != null;
+      weg.forEach((e, i) => { const k = t.ecken[e]; p.push(new T.Vector3(k.x, H, k.y)); if (i + 1 < weg.length) { const n = t.ecken[weg[i + 1]], y = steg(e, weg[i + 1]) ? H + 0.075 : H - 0.012; for (const u of [0.3, 0.7]) p.push(new T.Vector3(k.x + (n.x - k.x) * u, y, k.y + (n.y - k.y) * u)); } });
+      const kurve = new T.CatmullRomCurve3(p, false, 'centripetal'), lang = kurve.getLength(), von = s.ecken[weg[0]] ? 0.3 : 0.05, bis = lang - 0.3, dauer = klemme(((bis - von) / 0.75) * 1000, 1200, 4200);
+      const g = new T.Group(), achse = modell('radachse', () => B.teile.radachse()); achse.position.set(0, 0.052, -0.05); g.add(modell('karren-' + rohstoff, () => B.teile.karren(rohstoff), 0), achse); g.traverse((m) => { m.castShadow = false; });
+      const fleck = new T.Mesh(new T.CircleGeometry(0.14, 14), flach('#12262b', { transparent: true, opacity: 0.25, depthWrite: false })); fleck.rotation.x = -Math.PI / 2; fleck.position.set(0, 0.006, 0.07); fleck.scale.set(0.7, 1.5, 1); g.add(fleck);
+      g.visible = false; this.insel.add(g); let los = false;
+      this.bewege({ dauer, warte, tu: (u) => {
+        if (u <= 0) return;
+        if (!los) { los = true; g.visible = true; melde('karren', { rohstoff, dauer }); }
+        const w = von + (bis - von) * u, a = klemme(w / lang, 0, 1), o = kurve.getPointAt(a), r = kurve.getTangentAt(a, v);
+        g.position.set(o.x, o.y + Math.abs(Math.sin(w * 28)) * 0.006, o.z); g.rotation.set(0, Math.atan2(r.x, r.z), Math.sin(w * 19) * 0.03); achse.rotation.x = w / 0.048;
+        g.scale.setScalar(1.1 * Math.min(1, sanft(u / 0.1) + 0.001) * (1 - sanft((u - 0.9) / 0.1) * 0.999));
+      }, ende: () => { this.insel.remove(g); fleck.geometry.dispose(); fleck.material.dispose(); } });
+    }
+    /** Ertrag und Handel aus dem Protokoll in Fuhren übersetzen, höchstens sechs auf einmal */
+    fuhren(s) {
+      const neu = (s.log || []).filter((e) => e.nr > this.logNr), t = this.t; this.logNr = s.logNr;
+      const e = neu.filter((x) => x.t === 'ertrag').pop(), h = neu.filter((x) => x.t === 'handel').pop(); let n = 0;
+      if (e) for (const f of e.felder || []) {
+        const r = NH.LAND[this.karte.felder[f].land]?.rohstoff;
+        for (const o of t.felder[f].ecken) {
+          const b = s.ecken[o]; if (!b || !e.karten?.[b.p]?.[r] || n >= 6) continue;
+          const i = t.felder[f].ecken.indexOf(o), frei = [2, 4, 3, 1, 5].map((k) => t.felder[f].ecken[(i + k) % 6]).filter((k) => !s.ecken[k]);
+          if (frei.length) this.karren(this.fahrweg([frei[0]], o, s), r, s, 250 + n++ * 180);
+        }
+      }
+      if (h) for (const [von, nach, was] of [[h.p, h.mit, h.gib], [h.mit, h.p, h.nimm]]) {
+        const r = Object.keys(was || {}).find((k) => was[k]), a = Object.keys(s.ecken).filter((o) => s.ecken[o].p === von).map(Number); let best = null;
+        for (const o of Object.keys(s.ecken)) if (s.ecken[o].p === nach) { const w = this.fahrweg(a, +o, s); if (w && (!best || w.length < best.length)) best = w; }
+        if (r) this.karren(best, r, s, n++ * 300);
+      }
     }
 
     /* ---------- Ritt der Raubritter ---------- */
@@ -518,8 +676,11 @@
     /* ---------- Stand zeigen ---------- */
     zeige(s) {
       if (!this.karte || (this.karte !== s.karte && JSON.stringify(this.karte) !== JSON.stringify(s.karte))) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
-      this.karte = s.karte;
+      this.karte = s.karte; this.stand = s;
       const t = this.t, crew = (p) => s.spieler[p].crew, erst = !this.gezeigt;
+      if (erst) { this.logNr = s.logNr; if (this.karteAlt !== JSON.stringify(s.karte)) { this.karteAlt = JSON.stringify(s.karte); this.seit = null; } }
+      const wuchs = () => { this.wachse(s); };
+      if (erst) wuchs();
       this.gezeigt = true; wach = performance.now(); // jeder Zug hält auch das Meer in Bewegung
       const abgleich = (karte, soll, schluessel, bau) => {
         for (const [o, w] of Object.entries(soll)) {
@@ -527,13 +688,14 @@
           if (alt?.schl === schl) continue;
           if (alt) this.szene.remove(alt.el);
           const el = bau(o, w); this.szene.add(el); karte.set(o, { schl, el });
-          if (!erst) this.falle(el);
+          if (!erst) { if (karte === this.bauten) this.errichte(el, el.position.x, el.position.z, w.art === 'turm' ? 0.39 : 0.33, w.art === 'turm' ? 0.55 : 0.36); else this.falle(el); }
         }
         for (const [o, alt] of karte) if (!(o in soll)) { this.szene.remove(alt.el); karte.delete(o); }
       };
       abgleich(this.stege, s.kanten, (p) => p + crew(p), (o, p) => this.anKante(o, crew(p)));
       abgleich(this.bauten, s.ecken, (b) => b.art + b.p + crew(b.p), (o, b) => this.anEcke(o, b.art, crew(b.p)));
       this.haushalt(s.ecken);
+      if (!erst) { wuchs(); this.fuhren(s); }
       const f = t.felder[s.nebel];
       if (this.nebelFeld !== s.nebel && f) {
         if (this.nebelFeld == null) { this.nebelEl.position.copy(this.lager(s.nebel)); this.landschaft.get(s.nebel)?.userData.pluendere?.(true); }
@@ -542,6 +704,8 @@
       }
       this.male(true);
     }
+    /** nach einem Wechsel der Grafikstufe alles neu aufbauen, der Spielstand bleibt */
+    neuBauen() { const s = this.stand; if (!s) return; const m = this.meer?.uhr || 0, w = this.wahl; this.karte = null; this.zeige(s); this.meer.uhr = m; this.nacht = null; this.waehle(w); this.male(true); }
     /** Lagerplatz der Raubritter: in der Wüste vor dem Gerippe, sonst hinter der Zahl */
     lager(i) { const f = this.t.felder[i]; return new T.Vector3(f.x, H, f.y + (this.karte.felder[i].land === 'geysir' ? 0.3 : -0.26)); }
     anKante(o, crew) { const k = this.t.kanten[o], m = modell('steg-' + crew, () => B.teile.steg(crew)); m.position.set(k.x, H - 0.03, k.y); m.rotation.y = (-k.winkel * Math.PI) / 180; m.scale.set(1.08, 1.15, 1.2); return m; }
@@ -617,7 +781,7 @@
       if (!r3 || !b || !ho || !this.t) return;
       if (this.kasten) { this.nacht = null; this.tageszeit(this.meer.uhr); }
       this.breite = b; this.hoehe = ho;
-      r3.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r3.setSize(b, ho, false);
+      r3.setPixelRatio(Math.min(G3().dichte, devicePixelRatio || 1)); r3.setSize(b, ho, false);
       this.kam.aspect = b / ho;
       const neig = b < ho ? 0.42 : NEIGUNG; // im Hochformat steiler von oben, das füllt die Höhe besser
       if (this.kipp === this.neigung) this.kipp = neig;
@@ -743,6 +907,12 @@
     }
   }
   Brett3D.geht = geht;
+  Brett3D.grafik = () => ({ wunsch, stufe: stufenName() });
+  /** Auswahl für das Spielmenü */
+  Brett3D.grafikBlatt = () => NH.ui.blatt({ titel: 'Grafik', klasse: 'klein', inhalt: (zu) => h('div.menueliste', null,
+    [['auto', 'Automatisch', 'passt sich deinem Gerät an'], ['fein', 'Fein', 'schärfste Schatten und Böden'], ['mittel', 'Mittel', 'gut für die meisten Handys'], ['sparsam', 'Sparsam', 'schont Akku und ältere Geräte']].map(([k, n, was]) =>
+      h('button', { type: 'button', 'aria-pressed': String(wunsch === k), onclick: () => { zu(); Brett3D.setzeGrafik(k); } }, h('span', null, h('b', null, (wunsch === k ? '✓ ' : '') + n), h('small', { style: { display: 'block', fontWeight: 400 } }, was))))) });
+  Brett3D.setzeGrafik = (v) => { wunsch = STUFEN[v] ? v : 'auto'; gebremst = null; merk.schreib('grafik', wunsch); aktuell?.neuBauen(); };
   Brett3D.bewegt = () => bewegt;
   Brett3D.schalteBewegung = (an) => { bewegt = !!an; merk.schreib('leben', bewegt); if (aktuell) { aktuell.traege = false; aktuell.schnitt = undefined; } wecke(); };
   NH.ui.Brett3D = Brett3D;
