@@ -494,3 +494,51 @@ body[data-ansicht=spiel]{overflow:hidden;overscroll-behavior:none}
 @media (min-width:1000px){.ruftaste:not([hidden])~.ereignisschild{left:64px;top:8px;max-width:330px}}
 /* Schmale Bildschirme: Schild so flach wie die Reaktionstaste, damit es keine Felder verdeckt */
 @media (max-width:999px){.ruftaste:not([hidden])~.ereignisschild{max-width:min(62%,250px);grid-template-columns:44px auto;gap:7px;min-height:44px;top:6px}.schildtext b{font-size:15px}.schildtext small{font-size:13px}}
+
+/* ---------- Zeigen, was passiert: Tafel und Markierungen (js/ui/zeigen.js) ---------- */
+.zugtafel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 10px;width:min(100%,460px);padding:6px 12px 6px 8px;border-radius:14px;background:var(--papier);color:var(--tinte);border:2px solid var(--tinte);border-left:9px solid var(--crew);pointer-events:none}
+.zugtafel[hidden]{display:none}
+.brettfuss>.zugtafel{pointer-events:none}
+.zugtafel.frisch{animation:tafel .32s cubic-bezier(.3,1.5,.5,1)}
+@keyframes tafel{from{transform:translateY(16px) scale(.94);opacity:0}}
+.tafelwappen,.tafelbild{display:grid;place-items:center}
+.tafelwappen svg{width:36px;height:36px}
+.tafelbild{height:38px;min-width:38px}
+.tafelbild svg{height:36px;width:auto;max-width:60px}
+.paar{display:flex;gap:2px}
+.tafeltext{display:grid;line-height:1.15}
+.tafeltext b{font-size:18px;font-weight:800;overflow-wrap:anywhere}
+.tafeltext small{font-size:14.5px;font-weight:500;color:var(--leise);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.schritte{grid-column:1/-1;display:flex;align-items:center;gap:5px;padding-top:4px;border-top:1.5px solid #d3dfd9}
+.schritte i{display:grid;place-items:center;height:24px}
+.schritte .schritt svg{height:20px;width:auto;max-width:34px}
+.schritte .schritt{padding:0 4px;border-radius:7px;opacity:.62}
+.schritte .schritt.jetzt{opacity:1;background:var(--papier2);box-shadow:inset 0 0 0 1.5px var(--crew)}
+.schaulage{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.schaumarke{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .28s}
+.schaumarke.weg{opacity:0}
+.schaumarke .ring{position:absolute;left:calc(var(--w,50px)/-2);top:calc(var(--w,50px)/-2);width:var(--w,50px);height:var(--w,50px);border-radius:50%;border:5px solid var(--crew);box-shadow:0 0 0 2.5px var(--papier),inset 0 0 0 2px var(--papier);animation:ruf 1.1s ease-in-out infinite}
+.schraeg .schaumarke .ring{height:calc(var(--w,50px)*.74);top:calc(var(--w,50px)*-.37)}
+.schaumarke.draussen .ring{display:none}
+@keyframes ruf{50%{transform:scale(1.16);opacity:.72}}
+.schaumarke .nadel{position:absolute;left:-20px;bottom:calc(var(--w,50px)*.42);width:40px;height:40px;display:grid;place-items:center;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--crew);border:2px solid var(--tinte);box-shadow:0 0 0 2px var(--papier);animation:nadel 1.1s ease-in-out infinite}
+.schaumarke .nadel svg{transform:rotate(45deg)}
+.schaumarke.draussen .nadel{bottom:0}
+@keyframes nadel{50%{bottom:calc(var(--w,50px)*.42 + 7px)}}
+.spieler.handelt{outline:3px solid var(--messing);outline-offset:1px;animation:handelt .5s ease-out}
+.spieler.betroffen{outline:3px dashed var(--papier);outline-offset:1px}
+@keyframes handelt{40%{transform:scale(1.06)}}
+.tempowahl{display:grid;gap:6px;padding:10px 14px 11px;border-radius:12px;background:var(--papier2)}
+.tempowahl b{font-size:18px}
+.tempowahl small{font-size:15px;color:var(--leise);line-height:1.2}
+.menueliste .tempowahl .reiter button{display:block;min-height:44px;padding:4px;font-size:16.5px;text-align:center;background:none}
+.menueliste .tempowahl .reiter button[aria-pressed=true]{background:var(--meer);color:#fff}
+.tempowahl .reiter button[disabled]{cursor:default}
+.tempowahl .reiter button[disabled]:not([aria-pressed=true]){opacity:.55}
+@media (min-width:1000px){.tafeltext b{font-size:21px}.tafeltext small{font-size:16px}.zugtafel{width:min(100%,540px);padding:8px 16px 8px 11px}.tafelwappen svg{width:44px;height:44px}.tafelbild svg{height:44px;max-width:80px}.schritte .schritt svg{height:24px}.schritte i{height:28px}}
+.zugtafel.rueckschau{display:flex;width:auto;max-width:100%;padding-block:4px}
+.zugtafel.rueckschau>b{flex:none;font-size:16px;line-height:1.05;max-width:84px}
+.rueckschau .schritte{border:0;padding:0;min-width:0;overflow:hidden}
+.rueckschau .schritt{opacity:1}
+/* Am großen Bildschirm stehen die Schritte neben dem Text, so bleibt der untere Rand der Insel frei */
+@media (min-width:1000px){.zugtafel{width:auto;min-width:380px;max-width:min(100%,760px);min-height:62px;padding-block:5px}.zugtafel.rueckschau{min-width:0}.zugtafel.rueckschau>b{max-width:none;font-size:19px}.mitschritten .tafelbild{display:none}.schritte{grid-column:auto;border:0;padding:0}}

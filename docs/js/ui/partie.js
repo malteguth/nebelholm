@@ -9,7 +9,7 @@
 
   class Partie {
     constructor({ s, modus, ich = null, stufe = 'clever', id = null, rev = 0, meta = null }) {
-      Object.assign(this, { s, modus, stufe, id, rev, meta, tempo: merk.lies('tempo', 'normal') });
+      Object.assign(this, { s, modus, stufe, id, rev, meta });
       this.wirt = !!meta?.wirt;
       this.menschen = s.spieler.map((q, i) => (q.typ === 'mensch' ? i : -1)).filter((i) => i >= 0);
       this.ich = modus === 'online' ? ich : this.menschen[0] ?? null;
@@ -21,6 +21,18 @@
       this.zu = false;
       this.da = new Set();
       this.rufNr = {};
+      this.sprang = false; // zuletzt für den Gastgeber eingesprungen
+    }
+
+    /** Online gilt für alle das Tempo, das der Gastgeber für den Tisch gewählt hat. An einem Gerät gilt die eigene Wahl. */
+    get tempo() { return NH.ui.tempoName(this.modus === 'online' ? this.meta?.opt?.tempo : merk.lies('tempo')); }
+    get darfTempo() { return this.modus === 'lokal' || this.wirt; }
+    async setzeTempo(t) {
+      if (this.zu || !this.darfTempo) return false;
+      if (this.modus === 'online') {
+        try { const d = await NH.netz.ruf('tempo', { id: this.id, tempo: t }); merk.schreib('tempo', t); this.tisch?.nimm(d); } catch (e) { meldung(e.message, 'fehler'); return false; }
+      } else { merk.schreib('tempo', t); if (this.uhr) this.weiter(); }
+      return true;
     }
 
     /** Aktion eines Menschen an diesem Gerät. Gibt true zurück, wenn sie gilt. */
@@ -60,6 +72,7 @@
       this.s = neu;
       this.geduld = null;
       if (this.modus === 'lokal') this.merke();
+      this.ansicht?.eile?.(); // eine laufende Anzeige hält den nächsten Stand nicht auf
       this.schlange = this.schlange
         .then(() => this.ansicht && !this.zu && this.ansicht.zeige(neu, alt))
         .catch((e) => console.error(e))
@@ -78,17 +91,17 @@
       return p == null ? null : { p };
     }
     weiter() {
-      clearTimeout(this.uhr);
+      clearTimeout(this.uhr); this.uhr = null;
       const s = this.s;
       if (this.zu || s.phase === 'ende' || !s.spieler.some((q) => q.typ === 'bot')) return;
       const n = this.naechsterBot();
       if (!n) return;
-      const f = this.tempo === 'schnell' ? 0.4 : 1;
-      const pause = (n.antwort ? 560 : { wurf: 780, zug: 860, gruendung: 720, nebel: 950, raub: 700, abwurf: 500, bautrupp: 700 }[s.phase] || 700) * f;
+      const pause = NH.ui.tempoPause(s, this.tempo, !!n.antwort);
       if (this.modus === 'lokal') return this.planeLokal(pause, n);
       // Online stößt der Gastgeber die Computer an, die anderen springen nur ein, wenn er weg ist.
+      // Der Vorsprung ist länger als jede Anzeige. Wer einmal einspringen musste, wartet beim nächsten Schritt kürzer.
       if (this.ich == null) return;
-      this.planeOnline(pause + (this.wirt ? 0 : 4000 + this.ich * 1500));
+      this.planeOnline(pause + (this.wirt ? 0 : (this.sprang ? 1500 : 6000) + this.ich * 1500));
     }
     planeLokal(ms, n) {
       const s = this.s;
@@ -118,7 +131,7 @@
         try {
           const d = await NH.netz.ruf('bot', { id: this.id, basis: rev, ungeduldig: this.wartetZuLang() });
           if (d.warten) { this.geduld = this.geduld || Date.now(); if (this.rev === rev) this.planeOnline(2500); } else if (d.veraltet) this.tisch.hole();
-          else this.tisch.nimm(d);
+          else if (this.tisch.nimm(d)) this.sprang = !this.wirt;
         } catch { if (this.rev === rev) this.planeOnline(4000); }
       }, ms);
     }
@@ -126,7 +139,7 @@
     /* ---------- Online ---------- */
     verbinde() {
       this.tisch = new NH.netz.Tisch(this.id, {
-        beiNeu: (d) => { this.rev = d.rev; this.meta = d.meta; this.wirt = d.meta.wirt; if (d.sicht) this.uebernimm(d.sicht); },
+        beiNeu: (d) => { this.sprang = false; this.rev = d.rev; this.meta = d.meta; this.wirt = d.meta.wirt; if (d.sicht) this.uebernimm(d.sicht); },
         beiWeg: () => { meldung('Der Gastgeber hat diese Partie gelöscht.'); NH.ui.geh('online'); },
         beiRuf: (liste) => { for (const { p, r, nr } of liste) if (nr > (this.rufNr[p] || 0)) { this.rufNr[p] = nr; this.ansicht?.ruf(p, r); } },
         beiDa: (da) => { this.da = da; this.ansicht?.anwesend(); },

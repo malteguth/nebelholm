@@ -27,6 +27,10 @@ const name = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f<>]/
 const RUFE = ['jubel', 'fluch', 'tausch', 'lob', 'danke', 'eile', 'staunen', 'lachen'];
 const RUF_PAUSE = 2500, RUF_FENSTER = 30000, RUF_MENGE = 5, RUF_FRISCH = 9000;
 
+/** Spieltempo des Tisches. Es steuert nur Pausen und Anzeige in den Geräten, der Server rechnet immer gleich. */
+const TEMPI = ['gemuetlich', 'normal', 'schnell'];
+const tempoLesen = (t) => (TEMPI.includes(t) ? t : 'normal');
+
 export function baueServer(NH, lager, melde) {
   const optionen = (o = {}) => {
     const module = {};
@@ -45,6 +49,7 @@ export function baueServer(NH, lager, melde) {
       ziel: Math.min(16, Math.max(6, Math.round(+o.ziel) || 10)),
       form: Object.hasOwn(NH.FORMEN, o.form) ? o.form : 'rund',
       stufe: o.stufe === 'gemuetlich' ? 'gemuetlich' : 'clever',
+      tempo: tempoLesen(o.tempo),
       module,
     };
   };
@@ -161,7 +166,7 @@ export function baueServer(NH, lager, melde) {
       return antwort(await aendere(id, (p) => {
         nurWirt(p, h); nurOffen(p);
         if (p.plaetze.some((x) => x.typ === 'frei')) nein('Es ist noch ein Platz frei.');
-        const { stufe, ...opt } = p.opt;
+        const { stufe, tempo, ...opt } = p.opt;
         p.stand = NH.neu({ spieler: fuerEngine(p), opt, seed: zufall32() });
         p.status = 'laeuft';
         nachZug(p);
@@ -237,11 +242,16 @@ export function baueServer(NH, lager, melde) {
       return antwort(await aendere(id, (p) => {
         nurWirt(p, h);
         if (p.status !== 'ende') nein('Die Partie läuft noch.');
-        const { stufe, ...opt } = p.opt;
+        const { stufe, tempo, ...opt } = p.opt;
         p.stand = NH.neu({ spieler: fuerEngine(p), opt, seed: zufall32() });
         p.status = 'laeuft'; p.sieger = null;
         nachZug(p);
       }), h);
+    },
+    /** Gastgeber: Spieltempo für alle am Tisch */
+    async tempo({ id, tempo }, h) {
+      if (!TEMPI.includes(tempo)) nein('Dieses Tempo kennt der Server nicht.');
+      return antwort(await aendere(id, (p) => { nurWirt(p, h); p.opt = { ...p.opt, tempo }; }), h);
     },
     async loeschen({ id }, h) { const p = await hole(id); nurWirt(p, h); await lager.loesche(id); await melde(id, -1).catch(() => {}); return { weg: true }; },
   };

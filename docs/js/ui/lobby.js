@@ -145,7 +145,7 @@
       const { plaetze, opt, stufe } = f.lies();
       if (/^Spieler \d$/.test(plaetze[0].name)) { const n = await namenFragen(); if (!n) return; plaetze[0].name = n; }
       knopf.disabled = true;
-      try { const d = await NH.netz.ruf('anlegen', { titel: `Runde von ${plaetze[0].name}`, plaetze: plaetze.map(({ crew, typ, name, wappen }, i) => ({ crew, typ, name, ...(i === 0 && wappen ? { wappen } : {}) })), opt: { ...opt, stufe } }); inRunde(d.meta.id); } catch (e) { fehler(e); knopf.disabled = false; }
+      try { const d = await NH.netz.ruf('anlegen', { titel: `Runde von ${plaetze[0].name}`, plaetze: plaetze.map(({ crew, typ, name, wappen }, i) => ({ crew, typ, name, ...(i === 0 && wappen ? { wappen } : {}) })), opt: { ...opt, stufe, tempo: NH.ui.tempoName(merk.lies('tempo')) } }); inRunde(d.meta.id); } catch (e) { fehler(e); knopf.disabled = false; }
     } }, 'Partie anlegen');
     return seite('Neue Online-Partie', h('div.hellblatt', null, f.el, h('div.startleiste', null, knopf)));
   };
