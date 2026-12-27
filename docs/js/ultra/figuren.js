@@ -59,7 +59,7 @@
   };
   plaene.schafkopf = () => {
     const b = new Bau(103), k = new Knete(6), w = blasen(9, 0.03); k.kugel([0, 0.004, 0.03], [0.05, 0.055, 0.06], 'fell', 0.03).kapsel([0, -0.004, 0.06], [0, -0.024, 0.118], 0.04, 0.0265, 'fell', 0.03).kugel([0, -0.028, 0.13], [0.022, 0.018, 0.016], 'nase', 0.01).kapsel([0, -0.01, -0.02], [0, -0.04, -0.09], 0.05, 0.06, 'fell', 0.03); for (const v of [-1, 1]) k.kapsel([v * 0.045, 0.02, 0.018], [v * 0.105, -0.004, 0.01], 0.0145, 0.0085, 'fell', 0.012);
-    k.in(b, 0.0062, { fell: ['#3b3531', 'fell', { tief: 0.6 }], nase: ['#6a5750', 'glatt', { rau: 0.5 }] }, { farbe: (p, g, f, s) => (s === 'fell' && Math.abs(p[0]) > 0.055 && g[1] < -0.2 ? [140, 104, 96] : null) });
+    k.in(b, 0.0062, { fell: ['#3b3531', 'fell', { tief: 0.6 }], nase: ['#6a5750', 'glatt', { rau: 0.5 }] }, { farbe: (p, g, f, s) => (s === 'fell' && p[2] > -0.015 && Math.abs(p[0]) > 0.055 && g[1] < -0.2 ? [140, 104, 96] : null) });
     const q = new Knete(7); q.kugel([0, 0.05, 0.008], [0.05, 0.034, 0.045], 'wolle', 0.02).kugel([0, 0.012, -0.045], [0.066, 0.068, 0.048], 'wolle', 0.03); q.beule = (x, y, z) => 0.011 * w(x, y, z) - 0.003; q.in(b, 0.0078, { wolle: ['#d8cebb', 'wolle', { tief: 0.8, durch: 0.25 }] });
     for (const v of [-1, 1]) { b.mal('#f2ead6', 'glatt', { rau: 0.2 }).kugel(0.0092, { x: v * 0.0385, y: 0.0125, z: 0.0615, nx: 12, ny: 8 }); b.mal('#0d0b0b', 'glatt', { rau: 0.08 }).kugel(0.0068, { x: v * 0.0428, y: 0.0125, z: 0.0645, nx: 10, ny: 7 }); b.mal('#171210', 'glatt', { rau: 0.6 }).kugel(0.0035, { x: v * 0.0085, y: -0.0245, z: 0.144, nx: 6, ny: 5 }); } return b;
   };

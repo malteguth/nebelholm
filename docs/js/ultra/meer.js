@@ -85,13 +85,14 @@
       // Brechung: Bild des Grundes verschieben, aber nichts vom Land hereinziehen
       vec3 p0 = z0 < 1. ? welt(u, z0) : p - v * 3.; float dick = length(p0 - p); vec3 kn = p0 + (refract(-v, n, .75) - refract(-v, vec3(0., 1., 0.), .75)) * min(dick, 1.1) * .92; vec4 s = uVor * vec4(kn, 1.); vec2 u2 = s.xy / s.w * .5 + .5; u2 = mix(u, clamp(u2, .001, .999), smoothstep(0., .03, dick));
       float z2 = textureLod(uTiefe, u2, 0.).r; if (welt(u2, z2).y > p.y + .004) { u2 = u; z2 = z0; }
-      float weg2 = 3.2; vec3 tr = uTruebe * (uLicht * max(uRichtung.y, .05) * .45 + uSH[0] * 1.2); vec3 c = z2 >= 1. ? tr : dehne(textureLod(uBild, u2, 0.).rgb);
+      float weg2 = 3.2; vec3 tr = uTruebe * (uLicht * max(uRichtung.y, .05) * .45 + uSH[0] * 1.2); vec2 ax = dFdx(u2), ay = dFdy(u2); float al = min(1., 6. * uMass.y / max(max(length(ax), length(ay)), 1e-6)); ax *= al; ay *= al; // vier Blicke statt eines, sonst zerfallen die Lichtlinien auf dem Grund in Punkte
+      vec3 c = z2 >= 1. ? tr : dehne((textureLod(uBild, u2 + ax * .375 + ay * .125, 0.).rgb + textureLod(uBild, u2 - ax * .125 + ay * .375, 0.).rgb + textureLod(uBild, u2 + ax * .125 - ay * .375, 0.).rgb + textureLod(uBild, u2 - ax * .375 - ay * .125, 0.).rgb) * .25);
       float sch = schatten(p, vec3(0., 1., 0.));
       // Licht, das durch die Kämme schimmert
       c += uTruebe * vec3(.7, 1.5, 1.2) * uLicht * (max(w1.b, 0.) * 7. + max(vHoch, 0.) * 3.) * (.25 + .75 * pow(clamp(dot(-v, uRichtung) * .5 + .5, 0., 1.), 2.)) * smoothstep(.02, .3, dick) * .55 * (.5 + .5 * sch);
       // Spiegelung
       float fre = .02 + .98 * blende(nv); vec3 r = reflect(-v, n); r.y = abs(r.y) + .01; vec3 sp = himmel(normalize(r), .1);
-      if (uSpiegelt > .5) { vec4 sv = uSpiegelVor * vec4(p.x, uMeer.x, p.z, 1.); vec2 su = sv.xy / sv.w * .5 + .5 + n.xz * vec2(.09, .16); vec4 sb = texture(uSpiegel, clamp(su, .002, .998)); sp = mix(sp, dehne(sb.rgb), sb.a); }
+      if (uSpiegelt > 0.) { vec4 sv = uSpiegelVor * vec4(vec3(p.x, uMeer.x, p.z) + r * .55, 1.); vec4 sb = texture(uSpiegel, clamp(sv.xy / sv.w * .5 + .5, .002, .998), .8); sp = mix(sp, dehne(sb.rgb / max(sb.a, .004)), sb.a * uSpiegelt); }
       float rand = smoothstep(0., .009, dick * max(v.y, .3)); c = mix(c, sp, fre * .92 * rand); // am Ufer läuft das Wasser weich aus
       // Sonne und Mond glitzern
       vec3 h = normalize(v + uRichtung); float nh = clamp(dot(n, h), 0., 1.), a = mix(.055, .13, 1. - fern) + min(fwidth(ne.x) * .4, .12) + uNacht * .05, a2 = a * a, qq = nh * nh * (a2 - 1.) + 1.; float gl = min(a2 / (qq * qq) * .25 / max(nv, .25), 90.) * (.02 + .98 * blende(clamp(dot(uRichtung, h), 0., 1.)));

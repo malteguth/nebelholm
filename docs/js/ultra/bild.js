@@ -62,9 +62,10 @@
     constructor(r, n) {
       Object.assign(this, { r, n, gl: r.getContext(), lauf: null });
       const z = () => { const t = new T.WebGLRenderTarget(n, n, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, generateMipmaps: false, depthTexture: new T.DepthTexture(n, n, T.UnsignedShortType) }); r.setRenderTarget(t); r.clear(); return t; };
-      this.fest = z(); this.neu = z(); this.jetzt = z(); this.vergleich(true); this.klein = ziel(n / 4, n / 4, { format: T.RedFormat, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
-      this.min = durchgang(`uniform sampler2D uKarte; out vec4 a; void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 4; float m = 1.; for (int y = 0; y < 4; y += 1) for (int x = 0; x < 4; x += 1) m = min(m, texelFetch(uKarte, p + ivec2(x, y), 0).r); a = vec4(m); }`, { uKarte: { value: this.jetzt.depthTexture } });
-      w.uSchatten.value = this.jetzt.depthTexture; w.uSchattenTiefe.value = this.klein.texture;
+      this.fest = z(); this.neu = z(); this.jetzt = z(); this.vergleich(true); const grob = { format: T.RedFormat, type: T.HalfFloatType }; this.klein = ziel(n / 4, n / 4, { ...grob, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.winzig = ziel(n / 16, n / 16, grob);
+      // das Nächste in jedem Block von 4 × 4 Punkten, zweimal hintereinander
+      this.min = durchgang(`uniform sampler2D uKarte; out vec4 a; void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 4; float m = 1.; for (int y = 0; y < 4; y += 1) for (int x = 0; x < 4; x += 1) m = min(m, texelFetch(uKarte, p + ivec2(x, y), 0).r); a = vec4(m); }`, { uKarte: { value: null } });
+      w.uSchatten.value = this.jetzt.depthTexture; w.uSchattenTiefe.value = this.winzig.texture;
     }
     /** Dieselbe Karte mal als Vergleichskarte mit weicher Kante, mal als gewöhnliches Bild lesen */
     vergleich(an) {
@@ -90,10 +91,10 @@
       const fb = (t) => r.properties.get(t).__webglFramebuffer, n = this.n;
       r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, fb(this.fest)); r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb(this.jetzt)); gl.disable(gl.SCISSOR_TEST); gl.blitFramebuffer(0, 0, n, n, 0, 0, n, n, gl.DEPTH_BUFFER_BIT, gl.NEAREST); r.resetState();
       if (lebt.length) { r.setRenderTarget(this.jetzt); tiefen(r, lebt, this.lage.kam); }
-      if ((this.alter = (this.alter ?? 9) + 1) > 6) { this.alter = 0; this.vergleich(false); male(r, this.min, this.klein); this.vergleich(true); }
+      if ((this.alter = (this.alter ?? 9) + 1) > 6) { this.alter = 0; const k = this.min.uniforms.uKarte; k.value = this.jetzt.depthTexture; this.vergleich(false); male(r, this.min, this.klein); this.vergleich(true); k.value = this.klein.texture; male(r, this.min, this.winzig); }
       w.uSchattenMatrix.value.copy(this.lage.matrix); w.uSchattenMass.value.set(...this.lage.mass);
     }
-    raeume() { for (const t of [this.fest, this.neu, this.jetzt]) { t.depthTexture.dispose(); t.dispose(); } this.klein.dispose(); }
+    raeume() { for (const t of [this.fest, this.neu, this.jetzt]) { t.depthTexture.dispose(); t.dispose(); } this.klein.dispose(); this.winzig.dispose(); }
   }
 
   /* ---------- Karten von oben: Höhe der Dinge, Dunkel unter ihnen, Licht der Laternen ---------- */
@@ -132,13 +133,14 @@
   /* ---------- Durchgänge auf dem fertigen Bild ---------- */
   const ORTE = `uniform mat4 uZurueck; uniform vec4 uMass, uTiefen; vec3 ort(vec2 u, float z) { vec4 q = uZurueck * vec4(vec3(u, z) * 2. - 1., 1.); return q.xyz / q.w; } float linear1(float z) { return uTiefen.x * uTiefen.y / (uTiefen.y - z * (uTiefen.y - uTiefen.x)); }`;
   const ECKENDUNKEL = `${ORTE} uniform sampler2D uTiefe; uniform vec3 uAuge; uniform float uWeite; out vec4 a;
-    vec3 P(vec2 u) { return ort(u, textureLod(uTiefe, u, 0.).r); }
-    void main() { float z = textureLod(uTiefe, vUv, 0.).r; if (z >= 1.) { a = vec4(1., 1e4, 0., 1.); return; } vec3 p = ort(vUv, z); vec2 e = uMass.xy;
-      vec3 r = P(vUv + vec2(e.x, 0.)) - p, l = p - P(vUv - vec2(e.x, 0.)), o = P(vUv + vec2(0., e.y)) - p, u = p - P(vUv - vec2(0., e.y)); vec3 dx = dot(r, r) < dot(l, l) ? r : l, dy = dot(o, o) < dot(u, u) ? o : u, n = normalize(cross(dx, dy)); float weg = length(p - uAuge);
-      float s = 0., dreh = ign(gl_FragCoord.xy) * 6.2831853, gr = clamp(uWeite * uTiefen.z / weg, 4. * e.y, .12); vec2 seite = vec2(e.x / e.y, 1.) * gr;
-      for (int i = 0; i < 12; i++) { float f = (float(i) + .5) / 12., w = float(i) * 2.39996 + dreh; vec2 q = vUv + vec2(cos(w), sin(w)) * seite * f; vec3 v = P(q) - p; float d = length(v); s += max(dot(v, n) - .0025 * weg * .08, 0.) / (d + 1e-4) * smoothstep(uWeite * 1.6, uWeite * .5, d); }
+    vec3 P(ivec2 k) { return ort((vec2(k) + .5) * uMass.xy, texelFetch(uTiefe, k, 0).r); } // Tiefe und Ort stets aus demselben Bildpunkt, sonst entstehen Streifen
+    void main() { ivec2 k = ivec2(gl_FragCoord.xy) * 2, m4 = ivec2(gl_FragCoord.xy) & 3, x = ivec2(1, 0), y = ivec2(0, 1); if (texelFetch(uTiefe, k, 0).r >= 1.) { a = vec4(1., 1e4, 0., 1.); return; }
+      vec3 p = P(k), r = P(k + x) - p, l = p - P(k - x), o = P(k + y) - p, u = p - P(k - y), dx = dot(r, r) < dot(l, l) ? r : l, dy = dot(o, o) < dot(u, u) ? o : u, n = normalize(cross(dx, dy)); float weg = length(p - uAuge);
+      // 16 Drehungen in jeder Kachel aus 4 x 4 Punkten, das Verwischen danach mittelt genau eine Kachel
+      float s = 0., muster = float((m4.x * 4 + m4.y * 7 + (m4.x & 1) * (m4.y & 1) * 8) & 15), dreh = muster * .3926991, gr = clamp(uWeite * uTiefen.z / weg, 4. * uMass.y, .12); vec2 seite = vec2(uMass.x / uMass.y, 1.) * gr;
+      for (int i = 0; i < 12; i++) { float f = (float(i) + fract(muster * .6180340 + .25)) / 12., w = float(i) * 2.39996 + dreh; vec2 q = vUv + vec2(cos(w), sin(w)) * seite * f; vec3 v = P(clamp(ivec2(q * uMass.zw), ivec2(0), ivec2(uMass.zw) - 1)) - p; float d = length(v); s += max(dot(v, n) - .0025 * weg * .08, 0.) / (d + 1e-4) * smoothstep(uWeite * 1.6, uWeite * .5, d); }
       a = vec4(clamp(1. - s / 12. * 1.75, 0., 1.), weg, 0., 1.); }`;
-  const VERWISCHE = `uniform sampler2D uAlt; uniform vec2 uSchritt; out vec4 a; void main() { vec4 m = texture(uAlt, vUv); float s = m.r, g = 1.; for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec4 q = texture(uAlt, vUv + uSchritt * float(i)); float k = exp(-abs(q.g - m.g) * 40. / max(m.g * .1, .5)); s += q.r * k; g += k; } a = vec4(s / g, m.g, 0., 1.); }`;
+  const VERWISCHE = `uniform sampler2D uAlt; uniform vec2 uSchritt; out vec4 a; void main() { vec4 m = texture(uAlt, vUv); float s = m.r, g = 1.; for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec4 q = texture(uAlt, vUv + uSchritt * float(i)); float k = exp(-abs(q.g - m.g) * 40. / max(m.g * .1, .5)) * (abs(i) == 2 ? .5 : 1.); s += q.r * k; g += k; } a = vec4(s / g, m.g, 0., 1.); }`;
   /** Der Himmel mit Sonne, Mond, Sternen und Wolken */
   const HIMMELSBILD = `uniform vec3 uZenit, uHorizont, uGrund, uGlut, uRichtung, uLicht; uniform float uNacht, uUhr; uniform vec4 uDunst; ${ORTE} ${HIMMEL} uniform sampler2D uRausch; uniform vec3 uAuge; out vec4 a;
     /* lichte Schönwetterwolken, nur in flachen Blicken zu sehen */
@@ -159,20 +161,28 @@
   const HALB = `uniform sampler2D uAlt; uniform vec2 uSchritt; uniform float uErst; out vec4 a; vec3 L(vec2 o) { vec3 c = texture(uAlt, vUv + o * uSchritt).rgb; return uErst > .5 ? min(dehne(c), vec3(60.)) : c; }
     void main() { vec3 m = L(vec2(0.)), i = L(vec2(-1., -1.)) + L(vec2(1., -1.)) + L(vec2(-1., 1.)) + L(vec2(1., 1.)), o = L(vec2(-2., -2.)) + L(vec2(2., -2.)) + L(vec2(-2., 2.)) + L(vec2(2., 2.)), k = L(vec2(-2., 0.)) + L(vec2(2., 0.)) + L(vec2(0., -2.)) + L(vec2(0., 2.)); vec3 c = m * .125 + i * .125 + o * .03125 + k * .0625; if (uErst > .5) { float h = hell(c); c *= smoothstep(.55, 2.2, h) * .85 + .15; } a = vec4(c, 1.); }`;
   const DOPPELT = `uniform sampler2D uAlt, uDazu; uniform vec2 uSchritt; uniform float uAnteil; out vec4 a; void main() { vec3 s = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(uAlt, vUv + vec2(x, y) * uSchritt).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); a = vec4(texture(uDazu, vUv).rgb + s / 16. * uAnteil, 1.); }`;
-  /** Tiefenunschärfe: Scheibe aus 40 Proben, halbe Auflösung. Alpha sagt, wie weit das Weiche das scharfe Bild ersetzt */
-  const LINSE = `${ORTE} uniform sampler2D uBild, uTiefe; uniform vec4 uLinse; out vec4 a; float kreis(float z) { float d = linear1(z); return clamp((d - uLinse.x) / d * uLinse.y, -1., 1.); }
-    void main() { float k0 = kreis(textureLod(uTiefe, vUv, 0.).r), g = 1., vorn = 0., dreh = ign(gl_FragCoord.xy) * 6.2831853, R = uLinse.z; vec3 s = dehne(textureLod(uBild, vUv, 0.).rgb); vec2 e = vec2(uMass.x / uMass.y, 1.) * R;
-      for (int i = 0; i < 40; i++) { float f = sqrt((float(i) + .5) / 40.), w = float(i) * 2.39996 + dreh; vec2 q = vUv + vec2(cos(w), sin(w)) * f * e; float k = kreis(textureLod(uTiefe, q, 0.).r), b = k > k0 + .08 ? min(k, max(abs(k0) * 1.25, 0.)) : abs(k), m = smoothstep(f * .78, f * 1.08 + .02, b); if (k < 0.) vorn += m; vec3 c = dehne(textureLod(uBild, q, 0.).rgb); m *= 1. + min(hell(c), 5.) * .55; s += c * m; g += m; }
-      a = vec4(stauche(s / g), max(smoothstep(.03, .3, abs(k0)), k0 > -.02 ? smoothstep(.06, .62, vorn / 40.) : 1.)); }`;
+  /** Tiefenunschärfe in zwei Schritten bei halber Auflösung. Erst Farbe und Unschärfe (nah kleiner 0, fern größer 0) zusammenfassen, dann eine Scheibe aus 64 Proben mitteln. Alpha sagt, wie stark Verschwommenes im Vordergrund das scharfe Bild verdeckt */
+  const KREIS = `${ORTE} uniform sampler2D uTiefe; uniform vec4 uLinse; float kreis(float z) { float d = linear1(z); return clamp((d - uLinse.x) / d * uLinse.y, -1., 1.); }`;
+  const LINSENVOR = `${KREIS} uniform sampler2D uBild; out vec4 a;
+    void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 2; vec3 s = vec3(0.); float g = 0., nah = 0., fern = 0.;
+      for (int i = 0; i < 4; i++) { ivec2 q = p + ivec2(i & 1, i >> 1); float k = kreis(texelFetch(uTiefe, q, 0).r); vec3 c = min(dehne(texelFetch(uBild, q, 0).rgb), vec3(40.)); float m = (abs(k) + .002) / (1. + hell(c) * .2); s += c * m; g += m; nah = min(nah, k); fern = max(fern, k); }
+      a = vec4(s / g, -nah > fern ? nah : fern); }`;
+  const LINSE = `uniform sampler2D uVor; uniform vec4 uLinse, uMass; out vec4 a;
+    void main() { float R = uLinse.z, weit = max(R * uMass.w * .5, 1.), rand = max(1.3 / weit, .07), stufe = clamp(log2(weit * .24), 0., 3.), deckt = 0.; vec4 mitte = textureLod(uVor, vUv, 0.), f = vec4(mitte.rgb, 1.) * .02, v = vec4(0.); vec2 e = vec2(uMass.x / uMass.y, 1.) * R;
+      for (int i = 0; i < 64; i++) { float r = sqrt((float(i) + .5) / 64.), w = float(i) * 2.39996323; vec4 q = textureLod(uVor, vUv + vec2(cos(w), sin(w)) * r * e, stufe); float l = 1. + min(hell(q.rgb), 5.) * .55;
+        // Liegt der Bildpunkt selbst zu nah, zählt hier nur, was dahinter zu sehen wäre
+        float um = mitte.a < 0. ? -mitte.a : max(min(mitte.a, q.a), 0.), dahinter = mitte.a < 0. ? smoothstep(.25, .75, (q.a - mitte.a) / max(-mitte.a, 1e-3)) : 1.;
+        f += vec4(q.rgb, 1.) * l * dahinter * clamp((um - r) / rand + 1., 0., 1.); float n = clamp((-q.a - r) / rand + 1., 0., 1.) * smoothstep(1., 2.5, -q.a * weit); v += vec4(q.rgb, 1.) * l * n; deckt += n / max(q.a * q.a, .03); }
+      deckt = clamp(deckt / 64., 0., 1.); a = vec4(stauche(mix(f.rgb / f.a, v.rgb / max(v.a, 1e-4), deckt)), deckt); }`;
   const TON = `vec3 ton(vec3 c, vec4 st) { c *= st.x; float h = hell(c); c = max(mix(vec3(h), c, st.y), 0.);
       vec3 a = c * (c * 2.43 + .05) / (c * (c * 2.36 + .62) + .13); float l = h * (h * 2.43 + .05) / (h * (h * 2.36 + .62) + .13); vec3 b = c * (l / max(h, 1e-4)); b /= max(1., max(b.r, max(b.g, b.b))); b = mix(b, vec3(1.), smoothstep(.7, 1.5, h) * .5); a = mix(a, b, .4);
       a = mix(a, a * vec3(1.05, 1., .93) + vec3(.012, .002, .0), st.w * .8); a = mix(a, a * vec3(.93, 1., 1.08) + vec3(0., .003, .012) * (1. - a), st.z * .7); return clamp(a, 0., 1.); }
     vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c)); }`;
-  const SCHLUSS = `${TON} uniform sampler2D uBild, uGlanz, uUnscharf; uniform vec4 uStimmung, uMass; uniform float uUhr, uSchaerfe, uLinseAn, uBlende; out vec4 a;
+  const SCHLUSS = `${TON} ${KREIS} uniform sampler2D uBild, uGlanz, uUnscharf; uniform vec4 uStimmung; uniform float uUhr, uSchaerfe, uLinseAn, uBlende; out vec4 a; float weich(ivec2 p) { return smoothstep(.7, 3., abs(kreis(texelFetch(uTiefe, p, 0).r)) * uLinse.z * uMass.w); }
     void main() { vec2 e = uMass.xy; vec3 m = texture(uBild, vUv).rgb, o = texture(uBild, vUv + vec2(0., e.y)).rgb, u = texture(uBild, vUv - vec2(0., e.y)).rgb, l = texture(uBild, vUv - vec2(e.x, 0.)).rgb, r = texture(uBild, vUv + vec2(e.x, 0.)).rgb;
       // gezackte Kanten am Wasser glätten, sonst nachschärfen
       vec3 lo = min(m, min(min(o, u), min(l, r))), ho = max(m, max(max(o, u), max(l, r))); vec3 am = clamp(sqrt(min(lo, 1. - ho) / max(ho, 1e-4)), 0., 1.); vec3 k = am * -mix(.05, .19, uSchaerfe); vec3 c = clamp((m + (o + u + l + r) * k) / (1. + 4. * k), 0., .996);
-      if (uLinseAn > .5) { vec4 q = texture(uUnscharf, vUv); c = mix(c, q.rgb, q.a); }
+      if (uLinseAn > .5) { ivec2 p = ivec2(vUv * uMass.zw), y = ivec2(0, 1); vec4 q = (texture(uUnscharf, vUv + e) + texture(uUnscharf, vUv - e) + texture(uUnscharf, vUv + vec2(e.x, -e.y)) + texture(uUnscharf, vUv + vec2(-e.x, e.y))) * .25; float f = weich(p) * .5 + (weich(p + y) + weich(p - y) + weich(p + y.yx) + weich(p - y.yx)) * .125; c = mix(c, q.rgb, f + q.a - f * q.a); }
       c = dehne(c) + texture(uGlanz, vUv).rgb * .055; c = ton(c, uStimmung); vec2 v = vUv - .5; c *= 1. - dot(v, v) * .34 * uBlende; c = srgb(c); c += (h12(gl_FragCoord.xy + fract(uUhr) * 91.) - .5) / 160.; a = vec4(c, 1.); }`;
 
   /* ---------- das Ganze ---------- */
@@ -186,9 +196,9 @@
       this.dFuege = durchgang(FUEGE, { ...g, uBild: this.uBild, uEcken: { value: null }, uEckenAn: { value: 1 } });
       this.himmelsfeld = new T.Mesh(new T.BufferGeometry(), durchgang(HIMMELSFELD, { ...g }, { vertexShader: HIMMELSECKE, depthTest: true })); this.himmelsfeld.geometry.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.himmelsfeld.frustumCulled = false; this.himmelsfeld.renderOrder = 1e4;
       this.dHalb = durchgang(HALB, { uAlt: { value: null }, uSchritt: { value: new T.Vector2() }, uErst: { value: 0 } }); this.dDoppelt = durchgang(DOPPELT, { uAlt: { value: null }, uDazu: { value: null }, uSchritt: { value: new T.Vector2() }, uAnteil: { value: 0.8 } });
-      this.dLinse = durchgang(LINSE, { ...g, uBild: { value: null }, uLinse: { value: new T.Vector4() } });
-      this.dSchluss = durchgang(SCHLUSS, { uMass: this.uMass, uBild: { value: null }, uGlanz: { value: null }, uUnscharf: { value: null }, uStimmung: U.stimmung, uSchaerfe: { value: 0.28 }, uLinseAn: { value: 0 }, uBlende: { value: 1 } });
-      this.skala = 1; this.linse = 0; this.steil = 2.1; this.ecken = true; this.spiegel = false; this.breite = this.hoehe = 0; this.wasser = U.oberflaeche(this.see); this.gl = r.getContext();
+      this.uLinse = { value: new T.Vector4() }; this.dLinsenvor = durchgang(LINSENVOR, { ...g, uBild: { value: null }, uLinse: this.uLinse }); this.dLinse = durchgang(LINSE, { uMass: this.uMass, uLinse: this.uLinse, uVor: { value: null } });
+      this.dSchluss = durchgang(SCHLUSS, { ...g, uLinse: this.uLinse, uBild: { value: null }, uGlanz: { value: null }, uUnscharf: { value: null }, uStimmung: U.stimmung, uSchaerfe: { value: 0.28 }, uLinseAn: { value: 0 }, uBlende: { value: 1 } });
+      this.skala = 1; this.linse = 0; this.steil = 2.1; this.ecken = true; this.spiegel = 0; this.breite = this.hoehe = 0; this.wasser = U.oberflaeche(this.see); this.gl = r.getContext();
       // Grafik von Apple stellt sonst bei jedem Zug die Ecken um, damit die letzte eines Dreiecks zählt. Hier tragen alle drei dieselben Werte, also darf es die erste sein
       const ecke = this.gl.getExtension('WEBGL_provoking_vertex'); ecke?.provokingVertexWEBGL(ecke.FIRST_VERTEX_CONVENTION_WEBGL);
     }
@@ -197,15 +207,15 @@
       b = Math.max(16, Math.round(b * this.skala)); h = Math.max(16, Math.round(h * this.skala)); if (b === this.breite && h === this.hoehe) return; this.raeumeBilder(); this.breite = b; this.hoehe = h;
       const tief = () => new T.DepthTexture(b, h, T.UnsignedIntType);
       this.fest = ziel(b, h, { samples: 4, depthBuffer: true, depthTexture: tief(), minFilter: T.LinearFilter, magFilter: T.LinearFilter }); this.voll = ziel(b, h, { depthBuffer: true });
-      const b2 = b >> 1, h2 = h >> 1; this.e1 = ziel(b2, h2, { format: T.RGFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.e2 = ziel(b2, h2, { format: T.RGFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.unscharf = null;
+      const b2 = b >> 1, h2 = h >> 1; this.e1 = ziel(b2, h2, { format: T.RGFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.e2 = ziel(b2, h2, { format: T.RGFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); this.unscharf = this.vorlinse = null;
       this.glanz = []; for (let i = 1, x = b2, y = h2; i < 8 && Math.min(x, y) > 6; i++, x >>= 1, y >>= 1) this.glanz.push([ziel(x, y), ziel(x, y)]);
       this.uMass.value.set(1 / b, 1 / h, b, h); this.uTiefe.value = this.fest.depthTexture; this.uBild.value = this.fest.texture;
     }
-    raeumeBilder() { for (const t of [this.fest, this.voll, this.e1, this.e2, this.unscharf, this.sp, ...(this.glanz || []).flat()]) if (t) { t.depthTexture?.dispose(); t.dispose(); } this.sp = this.unscharf = null; }
+    raeumeBilder() { for (const t of [this.fest, this.voll, this.e1, this.e2, this.unscharf, this.vorlinse, this.sp, ...(this.glanz || []).flat()]) if (t) { t.depthTexture?.dispose(); t.dispose(); } this.sp = this.unscharf = this.vorlinse = null; }
     raeume() { this.raeumeBilder(); this.schatten.raeume(); this.karten.raeume(); this.see.raeume(); U.kachelZiel?.dispose(); U.rauschZiel?.dispose(); this.wasser.geometry.dispose(); this.himmelsfeld.geometry.dispose(); }
     /** Spiegelbild der Insel für flache Blicke übers Wasser */
     spiegele(szene, kam) {
-      const { r } = this, b = this.breite >> 1, h = this.hoehe >> 1; if (!this.sp) this.sp = ziel(b, h, { depthBuffer: true });
+      const { r } = this, b = this.breite >> 1, h = this.hoehe >> 1; if (!this.sp) this.sp = ziel(b, h, { depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
       const k = (this.spKam ||= new T.PerspectiveCamera()), m = w.uMeer.value.x, S = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * m, 0, 0, 1, 0, 0, 0, 0, 1); k.matrixAutoUpdate = k.matrixWorldAutoUpdate = false;
       k.matrixWorld.multiplyMatrices(S, kam.matrixWorld); k.matrixWorldInverse.copy(k.matrixWorld).invert(); k.projectionMatrix.copy(kam.projectionMatrix);
       // schräge Schnittebene: nur was über dem Wasser liegt, darf ins Spiegelbild
@@ -213,7 +223,7 @@
       // seitenverkehrt gezeichnet bleiben Vorder- und Rückseiten richtig herum
       k.projectionMatrix.premultiply(new T.Matrix4().makeScale(-1, 1, 1)); k.projectionMatrixInverse.copy(k.projectionMatrix).invert();
       this.wasser.material.uniforms.uSpiegelVor.value.multiplyMatrices(k.projectionMatrix, k.matrixWorldInverse); k.layers.mask = 1;
-      this.siebe?.(k, true); r.setRenderTarget(this.sp); r.clear(); r.render(szene, k); this.wasser.material.uniforms.uSpiegel.value = this.sp.texture;
+      this.siebe?.(k, true); r.setRenderTarget(this.sp); r.clear(); w.uMeer.value.y = 1; r.render(szene, k); w.uMeer.value.y = 0; this.wasser.material.uniforms.uSpiegel.value = this.sp.texture;
     }
     /** szene: alles auf Ebene 0 ist fest, Ebene 3 Wasser, Ebene 4 Rauch und Funken, Ebene 2 Markierungen */
     zeichne(szene, kam, { dt = 0, weit = 20, danach } = {}) {
@@ -221,7 +231,7 @@
       this.see.laufe(dt);
       this.uTiefen.value.set(kam.near, kam.far, 1 / Math.tan((kam.fov * Math.PI) / 360) / 2, 0); this.uAuge.value.setFromMatrixPosition(kam.matrixWorld); w.uMeer.value.w = weit + 3;
       const vor = u.uVor.value.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse); this.uZurueck.value.copy(vor).invert(); u.uZurueck.value.copy(this.uZurueck.value);
-      const flach = this.spiegel; u.uSpiegelt.value = flach ? 1 : 0; if (flach) this.spiegele(szene, kam); this.siebe?.(kam, false);
+      u.uSpiegelt.value = this.spiegel; if (this.spiegel > 0) this.spiegele(szene, kam); this.siebe?.(kam, false);
       const tr = w.uTruebe.value, li = w.uLicht.value, sh = w.uSH.value[0], ly = Math.max(0.05, w.uRichtung.value.y) * 0.45, g = ['x', 'y', 'z'].map((k) => tr[k] * (li[k] * ly + sh[k] * 1.2)), hell = g[0] * 0.2126 + g[1] * 0.7152 + g[2] * 0.0722;
       kam.layers.mask = 1; r.setRenderTarget(this.fest); this.gl.clearColor(...g.map((x) => x / (1 + hell)), 0); this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT); r.setClearColor('#000001', 0); r.setClearColor('#000000', 0);
       const oben = [-1, 1].some((x) => [-1, 1].some((y) => v3(x, y, 0.9).applyMatrix4(this.uZurueck.value).y > this.uAuge.value.y)); if (oben) szene.add(this.himmelsfeld); r.render(szene, kam); if (oben) szene.remove(this.himmelsfeld); // Festes, dahinter der Himmel oder die Farbe tiefen Wassers
@@ -233,7 +243,7 @@
       const h = this.dHalb.uniforms; this.glanz.forEach(([z], i) => { const q = i ? this.glanz[i - 1][0] : this.voll; h.uAlt.value = q.texture; h.uSchritt.value.set(1 / q.width, 1 / q.height); h.uErst.value = i ? 0 : 1; male(r, this.dHalb, z); });
       const d = this.dDoppelt.uniforms, n = this.glanz.length - 1; for (let i = n - 1; i >= 0; i--) { const q = i === n - 1 ? this.glanz[n][0] : this.glanz[i + 1][1]; d.uAlt.value = q.texture; d.uDazu.value = this.glanz[i][0].texture; d.uSchritt.value.set(1 / q.width, 1 / q.height); male(r, this.dDoppelt, this.glanz[i][1]); }
       const s = this.dSchluss.uniforms; s.uGlanz.value = this.glanz[0][1].texture; s.uBild.value = this.voll.texture; s.uLinseAn.value = 0;
-      if (this.linse > 0.0005) { this.unscharf ||= ziel(this.breite >> 1, this.hoehe >> 1); const l = this.dLinse.uniforms; l.uBild.value = this.voll.texture; l.uLinse.value.set(this.schaerfe || weit, this.steil, this.linse, 0); male(r, this.dLinse, this.unscharf); s.uUnscharf.value = this.unscharf.texture; s.uLinseAn.value = 1; }
+      if (this.linse > 0.0005) { const b2 = this.breite >> 1, h2 = this.hoehe >> 1; this.unscharf ||= ziel(b2, h2); this.vorlinse ||= ziel(b2, h2, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.uLinse.value.set(this.schaerfe || weit, this.steil, this.linse, 0); this.dLinsenvor.uniforms.uBild.value = this.voll.texture; male(r, this.dLinsenvor, this.vorlinse); this.dLinse.uniforms.uVor.value = this.vorlinse.texture; male(r, this.dLinse, this.unscharf); s.uUnscharf.value = this.unscharf.texture; s.uLinseAn.value = 1; }
       male(r, this.dSchluss, null); // auf die Leinwand
       kam.layers.mask = 1 << 2; r.setRenderTarget(null); r.clear(false, true, false); r.render(szene, kam); danach?.(); // Markierungen
       kam.layers.mask = alt; r.autoClear = auto; this.siebe?.(null);

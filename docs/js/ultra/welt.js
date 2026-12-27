@@ -136,7 +136,7 @@
       for (const s of b.stapel.values()) if (s.n && s.netz.castShadow && !s.geist) (s.lebt ? lebt : fest).push(s.netz);
       // Nah am Betrachter die feine Fassung, sonst die sparsame. Beim Zurück gilt eine etwas größere Entfernung, damit nichts flackert
       const auge = b.kam.position, mass = c.height / (2 * Math.tan((b.kam.fov * Math.PI) / 360));
-      for (const m of this.stufig) { const k = m.geometry.boundingSphere, d = Math.max(0.2, k.center.distanceTo(auge) - k.radius * 0.8), fein = mass / d > (m.userData.fein ? 175 : 205); if (fein !== !!m.userData.fein) { m.userData.fein = fein; m.geometry = m.userData.stufen[fein ? 1 : 0]; } }
+      for (const m of this.stufig) { const k = m.geometry.boundingSphere, d = Math.max(0.2, k.center.distanceTo(auge) - k.radius * 0.8), fein = mass / d > (m.userData.fein ? 175 : 205) * (m.userData.ab || 1); if (fein !== !!m.userData.fein) { m.userData.fein = fein; m.geometry = m.userData.stufen[fein ? 1 : 0]; } }
       const sch = bild.schatten, winkel = this.sonne.angleTo(w.uRichtung.value), gedreht = winkel > 0.005, sprung = winkel > 0.16; let wo = null;
       if (neu || sprung || !sch.lage || (gedreht && !sch.lauf)) { this.sonne.copy(w.uRichtung.value); wo = sch.blick(b.mitte.x, b.mitte.z, this.R); }
       bild.siebe = (kam, spiegel) => { if (kam) sicht.setFromProjectionMatrix(sichtMatrix.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse)); for (const m of this.gruen) { m.visible = !kam || ((!spiegel || m.userData.gross) && sicht.intersectsSphere(m.geometry.boundingSphere)); if (spiegel && m.userData.stufen) m.geometry = m.userData.stufen[0]; else if (m.userData.stufen) m.geometry = m.userData.stufen[m.userData.fein ? 1 : 0]; } };
@@ -144,7 +144,7 @@
       if (neu || this.kartenNeu) this.belege(b);
       if (neu || this.kartenNeu) { bild.karten.baue(fest.filter((m) => m !== this.gel.netz), this.gel.bewuchs); this.kartenNeu = false; }
       if (w.uLampe.value > 0.001) bild.karten.leuchte(this.lampenliste(b)); r.autoClear = auto;
-      this.luft.laufe(b, seit); const s = this.blick; bild.spiegel = (s || b).kipp > 0.92; bild.zeichne(b.szene, b.kam, { dt: seit, weit: s ? Math.max(3, Math.min(b.weit, s.ab)) : b.weit / b.k, danach: () => { b.kam.layers.mask = 1 << 5; r.render(b.szene, b.kam); } });
+      this.luft.laufe(b, seit); const s = this.blick; bild.spiegel = Math.min(1, Math.max(0, ((s || b).kipp - 0.92) / 0.08)); bild.zeichne(b.szene, b.kam, { dt: seit, weit: s ? Math.max(3, Math.min(b.weit, s.ab)) : b.weit / b.k, danach: () => { b.kam.layers.mask = 1 << 5; r.render(b.szene, b.kam); } });
     }
     /** Karte der bebauten Stellen: dort wächst kein Gras durch Bohlen und Pflaster */
     belege(b) {

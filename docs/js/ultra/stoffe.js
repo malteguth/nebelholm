@@ -5,7 +5,8 @@
   const T = globalThis.THREE, U = globalThis.NH3D?.ultra;
   if (!U) return;
   const { werte: w, KOPF } = U;
-  const scheibe = (n) => Array.from({ length: n }, (_, i) => { const r = Math.sqrt((i + 0.5) / n), a = i * 2.39996323; return `vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)})`; }).join(', ');
+  /** Punkte gleichmäßig auf einer Scheibe. zuerst: welche am Anfang stehen sollen */
+  const scheibe = (n, zuerst = []) => [...new Set([...zuerst, ...Array(n).keys()])].map((i) => { const r = Math.sqrt((i + 0.5) / n), a = i * 2.39996323; return `vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)})`; }).join(', ');
 
   const WERTE = `uniform float uUhr, uNacht, uLampe; uniform vec3 uRichtung, uLicht, uSH[9], uZenit, uHorizont, uGrund, uGlut;
     uniform sampler2DShadow uSchatten; uniform sampler2D uSchattenTiefe; uniform mat4 uSchattenMatrix; uniform vec4 uSchattenMass;
@@ -26,23 +27,30 @@
 
   const LICHT = `
     const vec2 P12[12] = vec2[12](${scheibe(12)});
-    const vec2 P20[20] = vec2[20](${scheibe(20)});
+    const vec2 P32[32] = vec2[32](${scheibe(32, [31, 30, 29, 28, 27, 2, 8, 16])}); // vorn fünf Punkte am Rand und drei in der Mitte
     ${HIMMEL}
     vec3 streulicht(vec3 n) { return max(uSH[0] + uSH[1] * n.y + uSH[2] * n.z + uSH[3] * n.x + uSH[4] * (n.x * n.y) + uSH[5] * (n.y * n.z) + uSH[6] * (3. * n.z * n.z - 1.) + uSH[7] * (n.x * n.z) + uSH[8] * (n.x * n.x - n.y * n.y), 0.); }
     // Schatten: erst schauen, wie weit weg das Hindernis ist, dann passend weich abtasten
     float schatten(vec3 p, vec3 g) {
       float gl = dot(g, uRichtung); vec3 c = (uSchattenMatrix * vec4(p + g * uSchattenMass.y * (1.2 + 2.5 * (1. - clamp(gl, 0., 1.))), 1.)).xyz;
       if (c.x < .003 || c.y < .003 || c.x > .997 || c.y > .997 || c.z > 1.) return 1.;
-      float a = ign(gl_FragCoord.xy) * 6.2831853, cs = cos(a), sn = sin(a); mat2 d = mat2(cs, sn, -sn, cs); float such = uSchattenMass.z, z = 0., n = 0.;
+      float a = ign(gl_FragCoord.xy) * 6.2831853, cs = cos(a), sn = sin(a), such = uSchattenMass.z, s = 0.; mat2 d = mat2(cs, sn, -sn, cs);
+      // Neigung der Fläche zum Licht: Ohne sie beschattet sich alles selbst, was die Sonne nur streift
+      vec2 hang = (mat3(uSchattenMatrix) * g).xy * .008 / (uSchattenMass.w * such * (gl < 0. ? min(gl, -.15) : max(gl, .15)));
       #ifndef HART
-      for (int i = 0; i < 12; i++) { float t = textureLod(uSchattenTiefe, c.xy + d * P12[i] * such, 0.).r; if (t < c.z - .0012) { z += t; n += 1.; } }
-      if (n < .5) return 1.;
-      float weit = clamp((c.z - z / n) * uSchattenMass.w, uSchattenMass.x * 1.3, such), s = 0.;
-      for (int i = 0; i < 20; i++) s += texture(uSchatten, vec3(c.xy + d * P20[i] * weit, c.z - .0004 - weit * .05));
-      return s / 20.;
+      // Die Suche läuft ohne Zufall über eine grobe, weiche Karte. So finden Nachbarpunkte dieselbe Weite, und nichts körnt
+      float eigen = (abs(hang.x) + abs(hang.y)) * 16. * uSchattenMass.x, z = 0., n = .05, je = 0.;
+      for (int i = 0; i < 12; i++) { vec2 o = P12[i] * such; float t = c.z + dot(hang, o) - .0012 - textureLod(uSchattenTiefe, c.xy + o, 0.).r, m = clamp((t - eigen) * 300., 0., 1.); je = max(je, t); z += t * m; n += m; }
+      if (je <= 0.) return 1.;
+      float weit = clamp(z / n * uSchattenMass.w, uSchattenMass.x * 1.3, such); c.z -= .0004 + weit * .03;
+      vec3 dx = vec3(d[0], dot(hang, d[0])) * weit, dy = vec3(d[1], dot(hang, d[1])) * weit;
+      for (int i = 0; i < 8; i++) s += texture(uSchatten, c + dx * P32[i].x + dy * P32[i].y);
+      if (s > 7.99 || (s < .01 && n > 12.)) return s / 8.;
+      for (int i = 8; i < 32; i++) s += texture(uSchatten, c + dx * P32[i].x + dy * P32[i].y); // im Halbschatten genauer hinsehen
+      return s / 32.;
       #else
-      for (int i = 0; i < 12; i += 3) z += texture(uSchatten, vec3(c.xy + d * P12[i] * uSchattenMass.x * 3.5, c.z - .0006));
-      return z / 4.;
+      for (int i = 0; i < 12; i += 3) { vec2 o = d * P12[i] * uSchattenMass.x * 3.5; s += texture(uSchatten, vec3(c.xy + o, c.z + dot(hang, o) - .0006)); }
+      return s / 4.;
       #endif
     }
     struct Flaeche { vec3 farbe, n, g; float rau, metall, durch, ao, glut, hoch; };
@@ -52,10 +60,11 @@
     vec4 beleuchte(Flaeche f, vec3 p) {
       vec3 v = normalize(cameraPosition - p), l = uRichtung; float nv = max(dot(f.n, v), .02), nl = dot(f.n, l), gl = dot(f.g, l);
       float tief = uMeer.x - p.y; vec2 iu = inselUv(p.xz);
-      float s = gl > -.35 || f.durch > .1 ? schatten(p, f.g) : 0.; vec3 sonne = uLicht * s;
+      // Blätter, Halme und Segel werden von der Sonnenseite her abgetastet, sonst beschatten sie sich selbst
+      bool duenn = f.durch > .3 && gl < 0.; float s = gl > -.35 || f.durch > .1 ? schatten(p, duenn ? -f.g : f.g) : 0.; vec3 sonne = uLicht * s;
       if (tief > -.02) { // Lichtnetz auf dem Meeresgrund
         float k = texture(uKaustik, (p.xz + l.xz / max(l.y, .3) * tief) * .62).r; float tiefe = max(tief, 0.);
-        sonne *= mix(1., k, smoothstep(.0, .07, tief) * exp(-tiefe * 1.1) * .95);
+        sonne *= mix(1., k, smoothstep(.0, .07, tief) * exp(-tiefe * 1.1) * (.95 - .55 * uNacht));
       }
       vec3 matt = f.farbe * (1. - f.metall), glanz = mix(vec3(.04), f.farbe, f.metall);
       float wr = f.durch * .45, dif = clamp((nl + wr) / (1. + wr), 0., 1.) * smoothstep(-.06 - wr, .1, gl + wr * .5);
@@ -67,7 +76,7 @@
       float ver = a2 / (q * q), geo = .5 / mix(2. * max(nl, .0) * nv + .001, max(nl, 0.) + nv, a); vec3 fr = glanz + (1. - glanz) * blende(lh);
       c += sonne * fr * min(ver * geo, 60.) * max(nl, 0.) * smoothstep(-.02, .12, gl);
       // Himmel und Umgebung. In Ecken wird es dunkler, aber farbig, weil sich die Flächen gegenseitig anleuchten
-      vec4 hk = texture(uHoehen, iu); float ao = clamp(f.ao * mix(hk.g, 1., clamp(f.hoch * 4.5, 0., 1.)), 0., 1.); vec3 fao = pow(vec3(ao), 1. - .42 * f.farbe);
+      vec4 hk = texture(uHoehen, iu, 3. * (1. - abs(f.g.y))); float ao = clamp(f.ao * mix(hk.g, 1., clamp(f.hoch * 4.5, 0., 1.)), 0., 1.); vec3 fao = pow(vec3(ao), 1. - .42 * f.farbe);
       vec3 umg = streulicht(f.n) * matt * fao;
       vec3 bd = texture(uBodenfarbe, iu).rgb * (uLicht * max(l.y, 0.) * .5 + uSH[0]); umg += matt * bd * (.5 - .5 * f.n.y) * (.35 + .65 * ao) * exp(-max(f.hoch, 0.) * 1.6) * .85;
       vec3 r = reflect(-v, f.n); float fre = blende(nv); vec3 sg = glanz + (max(vec3(1. - f.rau), glanz) - glanz) * fre;
@@ -83,7 +92,7 @@
         vec3 tr = uTruebe * (uLicht * max(l.y, .05) * .45 + uSH[0] * 1.2); c = c * durch + tr * (1. - exp(-uSchluck.bbb * 1.25 * weg)); anteil *= .4;
       }
       float d = length(cameraPosition - p), nebel = 1. - exp(-max(d - uMeer.w, 0.) * uDunst.w); c = mix(c, uDunst.rgb, nebel);
-      return vec4(c, clamp(anteil, 0., 1.)); }`;
+      return vec4(c, max(clamp(anteil, 0., 1.), uMeer.y)); }`;
 
   /* ---------- Ecken: gemeinsam für Farbe und Schattenwurf ---------- */
   const ECKE = `precision highp float; precision highp int; precision highp sampler2D;
@@ -150,7 +159,7 @@
       float nass = smoothstep(.05, .0, vWelt.y - uMeer.x); f.farbe *= 1. - nass * .35; f.rau *= 1. - nass * .5;
       float fenster = step(.75, f.glut), feuer = f.glut * (1. - fenster); vec3 licht = f.farbe; if (fenster > .5) { f.farbe *= mix(.16, .5, uLampe); f.rau = .12; }
       aus = beleuchte(f, vWelt);
-      if (f.glut > .01) { float fl = .82 + .18 * sin(uUhr * 7. + vExtra.w * 90.) * sin(uUhr * 3.1 + vExtra.w * 40.); vec3 gl = licht * (fenster * uLampe * 4.6 * step(.12, vExtra.w) + feuer * 7. * fl); aus.rgb += gl; aus.a *= 1. - min(1., hell(gl)); }
+      if (f.glut > .01) { float fl = .82 + .18 * sin(uUhr * 7. + vExtra.w * 90.) * sin(uUhr * 3.1 + vExtra.w * 40.); vec3 gl = licht * (fenster * uLampe * 4.6 * step(.12, vExtra.w) + feuer * 7. * fl); aus.rgb += gl; aus.a = max(aus.a * (1. - min(1., hell(gl))), uMeer.y); }
       #ifdef KARTE
       aus.rgb = mix(aus.rgb, f.farbe * .82, uSchein * uNacht);
       #endif

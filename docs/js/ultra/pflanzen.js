@@ -80,7 +80,11 @@
     for (let i = 0; i < n; i++) {
       const a = (i / n) * PI2 + r(), q = 0.004 + r() * 0.013, x = Math.cos(a) * q, z = Math.sin(a) * q, H = h * (0.84 + r() * 0.26), w2 = r() * PI2, dx = Math.cos(w2), dz = Math.sin(w2), lehn = 0.012 + r() * 0.02, s = [-dz, 0, dx], ort = (u) => [x + dx * lehn * u ** 2.4, H * (u - 0.1 * u ** 6), z + dz * lehn * u ** 2.4], t = 0.88 + r() * 0.2;
       let alt = null; for (const u of [0, 0.5, 0.8]) { const p = ort(u), f = mal3(mix3(gruen, gold, 0.3 + u * 0.7), 0.5 + u * 0.5), e = [0, 1, 2].map((k) => { const w3 = k * 2.094, c = [Math.cos(w3), 0.35, Math.sin(w3)]; return l.punkt(plus(p, [c[0], 0, c[2]], 0.0019), norm(c), f); }); if (alt) for (let k = 0; k < (fein ? 3 : 2); k++) { const m = (k + 1) % 3; l.drei(alt[k], e[k], alt[m]); l.drei(alt[m], e[k], e[m]); } alt = e; }
-      if (fein) { const u = 0.35 + r() * 0.25, p = ort(u), v = r() * PI2, d = [Math.cos(v), 0, Math.sin(v)], qu = [-d[2], 0, d[0]], f = mix3(gruen, gold, 0.6), i0 = l.punkt(plus(p, qu, 0.0025), [0, 1, 0], f), i1 = l.punkt(plus(p, qu, -0.0025), [0, 1, 0], f), i2 = l.punkt(plus(plus(p, d, 0.02), [0, 0.012, 0]), [0, 1, 0], f), i3 = l.punkt(plus(plus(p, d, 0.036), [0, -0.004, 0]), [0, 1, 0], mal3(f, 1.1)); l.drei(i0, i1, i2); l.drei(i1, i3, i2); }
+      if (fein) { // ein schmales Blatt, das sich nach außen biegt und an der Spitze hängt
+        const p = ort(0.38 + r() * 0.24), v = r() * PI2, d = [Math.cos(v), 0, Math.sin(v)], qu = [-d[2], 0, d[0]], f = mix3(gruen, gold, 0.65), g = 0.8 + ((v * 7.3) % 1) * 0.5; let alt = null;
+        for (const [weg, hoch, breit, hell2] of [[0, 0, 0.0013, 0.85], [0.011, 0.012, 0.0021, 1], [0.026, 0.011, 0.0016, 1.12]]) { const m = plus(plus(p, d, weg * g), [0, hoch * g, 0]), c = mal3(f, hell2), e = [l.punkt(plus(m, qu, breit), [0, 1, 0], c), l.punkt(plus(m, qu, -breit), [0, 1, 0], c)]; if (alt) { l.drei(alt[0], alt[1], e[0]); l.drei(alt[1], e[1], e[0]); } alt = e; }
+        l.drei(alt[0], alt[1], l.punkt(plus(plus(p, d, 0.041 * g), [0, -0.003 * g, 0]), [0, 1, 0], mal3(f, 1.15)));
+      }
       // Ähre: zwei versetzte Reihen dicker Körner
       const zeilen = fein ? 7 : 3, start = ort(0.76), oben = ort(1), ax = norm([oben[0] - start[0], oben[1] - start[1], oben[2] - start[2]]), L = H * 0.31;
       for (let k = 0; k < zeilen; k++) for (const v of [-1, 1]) {
@@ -101,9 +105,15 @@
     b.mal('#ffffff', 'glatt', { durch: 0.55, rau: 0.6, tief: 0 }); l.in(b); b.windig(0, (x, y, z) => 0.1 * Math.hypot(x, z) / h); b.umfang = h; return b;
   };
   /** Strauch aus Blättern um eine dunkle Füllung */
-  const busch = (saat, h, farben = ['#41652f', '#8fa94e'], bluete) => {
+  const busch = (saat, h, farben = ['#41652f', '#8fa94e'], bluete, fein = false) => {
     const b = new Bau(saat), r = b.r, l = laub(), f0 = farbton(farben[0]), f1 = farbton(farben[1]), fb = bluete && farbton(bluete);
-    for (const [x, y, z, q] of [[0, 0.45, 0, 0.5], [0.42, 0.32, 0.12, 0.36], [-0.38, 0.34, 0.16, 0.38], [0.06, 0.3, -0.4, 0.34]]) { b.mal(farben[0], 'blatt', { durch: 0.1, tief: 0 }).kugel(h * q * 0.62, { x: x * h, y: y * h, z: z * h, nx: 7, ny: 4, s: [1, 0.9, 1] }); b.faerbe(b.punkte - 40, (a, c, e, f) => mal3(f, 0.55)); for (let i = 0; i < 190 * q; i++) { const cy = 1 - (1.7 * (i + 0.5)) / (190 * q), cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.4 + r(), d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], o = [x * h + d[0] * h * q * 0.95, y * h + d[1] * h * q * 0.88, z * h + d[2] * h * q * 0.95], ist = fb && r() < 0.34 && cy > -0.1, L = h * (ist ? 0.12 : 0.21), ax = norm(plus(d, [r() - 0.5, r() * 0.5, r() - 0.5], 1.2)), qu = norm(kreuz(ax, d)), n0 = norm(plus(d, [0, 0.4, 0])), f = ist ? fb : mix3(f0, f1, klemme(0.2 + cy * 0.4 + r() * 0.4)), m = plus(o, ax, L * 0.45), i0 = l.punkt(o, n0, mal3(f, 0.85)), i1 = l.punkt(plus(m, qu, L * 0.38), n0, f), i2 = l.punkt(plus(o, ax, L), n0, f), i3 = l.punkt(plus(m, qu, -L * 0.38), n0, f); l.drei(i0, i1, i2); l.drei(i0, i2, i3); } }
+    for (const [x, y, z, q] of [[0, 0.45, 0, 0.5], [0.42, 0.32, 0.12, 0.36], [-0.38, 0.34, 0.16, 0.38], [0.06, 0.3, -0.4, 0.34]]) { b.mal(farben[0], 'blatt', { durch: 0.1, tief: 0 }).kugel(h * q * 0.62, { x: x * h, y: y * h, z: z * h, nx: 7, ny: 4, s: [1, 0.9, 1] }); b.faerbe(b.punkte - 40, (a, c, e, f) => mal3(f, 0.55)); const n = (fein ? 330 : 190) * q; for (let i = 0; i < n; i++) { const cy = 1 - (1.7 * (i + 0.5)) / n, cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.4 + r(), d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], o = [x * h + d[0] * h * q * 0.95, y * h + d[1] * h * q * 0.88, z * h + d[2] * h * q * 0.95], ist = fb && r() < 0.34 && cy > -0.1, L = h * (ist ? 0.12 : 0.21) * (fein ? 0.74 + r() * 0.3 : 1), ax = norm(plus(d, [r() - 0.5, r() * 0.5, r() - 0.5], 1.2)), qu = norm(kreuz(ax, d)), n0 = norm(plus(d, [0, 0.4, 0])), f = ist ? fb : mix3(f0, f1, klemme(0.2 + cy * 0.4 + r() * 0.4));
+      if (fein && !ist) { // aus der Nähe: spitzes, an der Mittelrippe gefaltetes Blatt
+        const ort = (u, s, tief) => plus(plus(plus(o, ax, L * u), qu, L * s), n0, L * tief), links = norm(plus(n0, qu, -0.45)), rechts = norm(plus(n0, qu, 0.45));
+        const p = [[0, 0, 0, n0, 0.8], [0.52, 0, 0.02, n0, 0.9], [1, 0, -0.1, n0, 1.08], [0.3, 0.25, 0.07, links, 0.98], [0.66, 0.2, 0.05, links, 1.04], [0.3, -0.25, 0.07, rechts, 0.98], [0.66, -0.2, 0.05, rechts, 1.04]].map(([u, s, tief, nn, hell]) => l.punkt(ort(u, s, tief), nn, mal3(f, hell)));
+        for (const [a1, a2, a3] of [[0, 3, 1], [3, 4, 1], [4, 2, 1], [0, 1, 5], [5, 1, 6], [6, 1, 2]]) l.drei(p[a1], p[a2], p[a3]); continue;
+      }
+      const m = plus(o, ax, L * 0.45), i0 = l.punkt(o, n0, mal3(f, 0.85)), i1 = l.punkt(plus(m, qu, L * 0.38), n0, f), i2 = l.punkt(plus(o, ax, L), n0, f), i3 = l.punkt(plus(m, qu, -L * 0.38), n0, f); l.drei(i0, i1, i2); l.drei(i0, i2, i3); } }
     b.mal('#ffffff', 'blatt', { durch: 0.55, rau: 0.6, tief: 0 }); l.in(b); b.windig(0, (x, y) => 0.04 * klemme(y / h)); b.umfang = h * 0.8; return b;
   };
   const schilf = (saat) => { const b = new Bau(saat), r = b.r; for (let i = 0; i < 5; i++) { const a = r() * PI2, q = r() * 0.022, x = Math.cos(a) * q, z = Math.sin(a) * q, h = 0.12 + r() * 0.06, nx = (r() - 0.5) * 0.03; b.mal('#7f9a4a', 'glatt', { durch: 0.4, tief: 0 }).schlauch([[x, 0, z], [x + nx * 0.4, h * 0.6, z], [x + nx, h, z]], 0.0018, { n: 4, kappen: false }); b.mal('#6b3f22', 'stroh', { tief: 0.5 }).walze(0.0049, 0.0053, 0.031, { x: x + nx * 0.86, y: h * 0.92, z, n: 9, fase: 0.0024, boden: true }); } b.windig(0, (x, y) => 0.16 * klemme(y / 0.15) ** 1.6); return b; };
@@ -113,12 +123,12 @@
   /** Netz aus dem Vorrat, bei Bedarf bauen und das Dunkel im Inneren einrechnen */
   const netz = (welt, name, bau) => { if (!lager.has(name)) { let g = bau(); if (g instanceof Bau) g = g.fertig(); if (!g.userData.gebacken) U.backe(welt.r, g, { boden: 0, richtungen: Math.max(10, U.guete.richtungen >> 1) }); lager.set(name, g); } return lager.get(name); };
   /** Kopien eines Netzes hinstellen. liste: [x, y, z, Größe, Drehung, Farbton, Feldnummer] */
-  const setze = (welt, insel, geo, liste, { stoff = stoffe.streu, schatten = true, nah, name = '' } = {}) => {
+  const setze = (welt, insel, geo, liste, { stoff = stoffe.streu, schatten = true, nah, ab = 1, name = '' } = {}) => {
     if (!liste.length) return null; const n = liste.length, ort = new Float32Array(n * 4), art = new Float32Array(n * 4), k = new T.Box3(), v = new T.Vector3();
     liste.forEach((q, i) => { ort.set([q[0], q[1], q[2], q[3]], i * 4); art.set([q[4], q[5], q[6], (i * 0.618) % 1], i * 4); k.expandByPoint(v.set(q[0], q[1], q[2])); });
     const o = new T.InstancedBufferAttribute(ort, 4), a = new T.InstancedBufferAttribute(art, 4), kugel = k.getBoundingSphere(new T.Sphere()); kugel.radius += Math.max(...liste.map((q) => q[3])) * geo.boundingSphere.radius * 1.6;
     const mach = (g) => { const x = new T.InstancedBufferGeometry(); x.index = g.index; for (const s in g.attributes) x.setAttribute(s, g.attributes[s]); x.setAttribute('ort', o); x.setAttribute('art', a); x.instanceCount = n; x.boundingSphere = kugel; return x; };
-    const m = new T.Mesh(mach(geo), stoff); m.name = name; m.castShadow = schatten; m.userData.gross = stoff === stoffe.laub; if (nah) m.userData.stufen = [m.geometry, mach(nah)]; insel.add(m); welt.neueWerfer.push(m); return m;
+    const m = new T.Mesh(mach(geo), stoff); m.name = name; m.castShadow = schatten; m.userData.gross = stoff === stoffe.laub; if (nah) Object.assign(m.userData, { stufen: [m.geometry, mach(nah)], ab }); insel.add(m); welt.neueWerfer.push(m); return m;
   };
   const feldpunkte = (f, r, n, tu) => { for (let i = 0; i < n; i++) { const x = (r() * 2 - 1) * 0.8660254, z = r() * 2 - 1; if (Math.abs(x) * 0.57735 + Math.abs(z) < 1) tu(x, z, f.x + x, f.y + z); } };
 
@@ -133,7 +143,7 @@
       farn: netz(welt, 'farn', () => farn(5)), schilf: netz(welt, 'schilf', () => schilf(6)), rosa: netz(welt, 'blume-r', () => blume(1, '#e98fc6')), weiss: netz(welt, 'blume-w', () => blume(2, '#fbfaf4')), gelb: netz(welt, 'blume-g', () => blume(3, '#ffd23f', '#e08a1c')), blau: netz(welt, 'blume-b', () => blume(4, '#7d86f0')), mohn: netz(welt, 'blume-m', () => blume(5, '#f0442f', '#2b1a16', { h: 0.15, blaetter: 5, gross: 0.014 })), korb: netz(welt, 'blume-k', () => blume(6, '#4f6fe8', '#25346e', { h: 0.145, blaetter: 7, gross: 0.011 })),
     };
     const baum = { a: netz(welt, 'fichte-a', () => fichte(11, 0.62)), aN: netz(welt, 'fichte-an', () => fichte(11, 0.62, { fein: true })), b: netz(welt, 'fichte-b', () => fichte(12, 0.5, { ton: 0.45 })), bN: netz(welt, 'fichte-bn', () => fichte(12, 0.5, { ton: 0.45, fein: true })), c: netz(welt, 'fichte-c', () => fichte(13, 0.32, { dicht: 0.75, ton: 0.8 })), cN: netz(welt, 'fichte-cn', () => fichte(13, 0.32, { dicht: 0.75, ton: 0.8, fein: true })), k: netz(welt, 'kiefer-a', () => kiefer(14, 0.6)), k2: netz(welt, 'kiefer-b', () => kiefer(18, 0.48)), l: netz(welt, 'laub-a', () => laubbaum(15, 0.46)), lN: netz(welt, 'laub-an', () => laubbaum(15, 0.46, { fein: true })), l2: netz(welt, 'laub-b', () => laubbaum(19, 0.4, { farben: ['#627a2c', '#c6bf58'] })), l2N: netz(welt, 'laub-bn', () => laubbaum(19, 0.4, { farben: ['#627a2c', '#c6bf58'], fein: true })), i: netz(welt, 'birke', () => laubbaum(16, 0.52, BIRKE)), iN: netz(welt, 'birke-n', () => laubbaum(16, 0.52, { ...BIRKE, fein: true })) };
-    const strauch = { gruen: netz(welt, 'busch-g', () => busch(21, 0.085)), heide: netz(welt, 'busch-h', () => busch(22, 0.06, ['#5d5a34', '#87804c'], '#a8699c')), ginster: netz(welt, 'busch-i', () => busch(23, 0.085, ['#4d6430', '#869148'], '#f2c33a')), duerr: netz(welt, 'busch-d', () => busch(24, 0.06, ['#8a6a3c', '#c2a062'])) };
+    const strauch = {}; for (const [k, ...wie] of [['gruen', 21, 0.085, undefined, undefined], ['heide', 22, 0.06, ['#5d5a34', '#87804c'], '#a8699c'], ['ginster', 23, 0.085, ['#4d6430', '#869148'], '#f2c33a'], ['duerr', 24, 0.06, ['#8a6a3c', '#c2a062'], undefined]]) { strauch[k] = netz(welt, 'busch-' + k, () => busch(...wie)); strauch[k + 'N'] = netz(welt, 'busch-' + k + 'n', () => busch(...wie, true)); }
     U.wo = new Map(); let halme2 = 0;
     for (const f of land) {
       const a = art(f.i), r = zufall(f.i * 977 + 13), nr = gel.nr(f), l = {}, sx = spiegel(f.i) ? -1 : 1, dazu = (k, X, Z, s, ton = 1, tiefer = 0.004) => (l[k] ||= []).push([X, gel.hoehe(X, Z) - tiefer, Z, s, r() * PI2, ton, nr]), ton = () => 0.86 + r() * 0.28;
@@ -155,16 +165,16 @@
       } else if (a === 'basalt') feldpunkte(f, r, 240 * dicht, (x, z, X, Z) => { const e = 0.866 - Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866); if (e > 0.04 && (e < 0.16 || r() < 0.2) && frei(x, z) && platz(X, Z, 0.02) && r() < 0.6 && gel.nahEcke(X, Z) > 0.3) dazu(r() < 0.75 ? 'wild' : r() < 0.6 ? 'busch-heide' : 'blau', X, Z, 0.55 + r() * 0.5, ton()); });
       else if (a === 'geysir') feldpunkte(f, r, 60 * dicht, (x, z, X, Z) => { const e = 0.866 - Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866); if (e > 0.06 && platz(X, Z, 0.04) && r() < 0.5 && gel.nahEcke(X, Z) > 0.36) dazu(r() < 0.55 ? 'busch-duerr' : 'duene', X, Z, 0.6 + r() * 0.6, ton()); });
       for (const [k, liste] of Object.entries(l)) {
-        const [was, wer] = k.split('-'), geo = was === 'baum' ? baum[wer] : was === 'busch' ? strauch[wer] : g[k], nah = was === 'baum' ? baum[wer + 'N'] : g[k + 'N'], klein = !['baum', 'busch'].includes(was) && k !== 'korn';
+        const [was, wer] = k.split('-'), geo = was === 'baum' ? baum[wer] : was === 'busch' ? strauch[wer] : g[k], nah = was === 'baum' ? baum[wer + 'N'] : was === 'busch' ? strauch[wer + 'N'] : g[k + 'N'], klein = !['baum', 'busch'].includes(was) && k !== 'korn';
         // zufällige Reihenfolge, damit aus der Ferne ein Teil genügt
         for (let i = liste.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [liste[i], liste[j]] = [liste[j], liste[i]]; }
-        setze(welt, insel, geo, liste, { name: k, nah, stoff: klein || k === 'korn' ? stoffe.zart : stoffe.laub, schatten: !klein || k === 'schilf' });
+        setze(welt, insel, geo, liste, { name: k, nah, ab: was === 'busch' ? 2 : 1, stoff: klein || k === 'korn' ? stoffe.zart : stoffe.laub, schatten: !klein || k === 'schilf' });
       }
     }
     // Feldraine und Strand: Büschel, Sträucher und Dünengras auf neutralem Boden (Feldnummer 0 kennt keinen Ertrag)
     const l = { wild: [], duene: [], strauch: [], gelb: [] }, E = gel.E, n = 15000 * dicht;
     for (let i = 0; i < n; i++) { const x = brett.mitte.x + (r0() * 2 - 1) * E, z = brett.mitte.z + (r0() * 2 - 1) * E, d = gel.kueste(x, z); if (d > 0.42 || gel.nahEcke(x, z) < 0.4) continue; const q = gel.feld(x, z); if (q.f && q.rand > 0.03 && d < 0) continue; const b = gel.fbm(x * 2.1 + 31, z * 2.1, 3); if (d < 0.02 ? r0() < gel.dichte(x, z, 0) * 0.8 : false) l.wild.push([x, gel.hoehe(x, z) - 0.004, z, 0.5 + r0() * 0.45, r0() * PI2, 0.9 + r0() * 0.2, 0]); else if (d > 0.05 && d < 0.3 && b > 0.5 && r0() < 0.75) l.duene.push([x, gel.hoehe(x, z) - 0.006, z, 0.65 + r0() * 0.6, r0() * PI2, 0.85 + r0() * 0.3, 0]); else if (d > 0.06 && d < 0.2 && b > 0.56 && r0() < 0.06) l.strauch.push([x, gel.hoehe(x, z) - 0.004, z, 0.6 + r0() * 0.5, r0() * PI2, 0.9 + r0() * 0.2, 0]); }
-    setze(welt, insel, g.wild, l.wild, { stoff: stoffe.zart, schatten: false }); setze(welt, insel, g.duene, l.duene, { stoff: stoffe.zart }); setze(welt, insel, strauch.ginster, l.strauch, { stoff: stoffe.laub });
+    setze(welt, insel, g.wild, l.wild, { stoff: stoffe.zart, schatten: false }); setze(welt, insel, g.duene, l.duene, { stoff: stoffe.zart }); setze(welt, insel, strauch.ginster, l.strauch, { stoff: stoffe.laub, nah: strauch.ginsterN, ab: 2 });
   };
   U.raeumePflanzen = () => { lager.forEach((g) => g.dispose()); lager.clear(); };
   Object.assign(U, { laub, setze, netzAus: netz, mix3, mal3, norm3: norm, kreuz3: kreuz, plus3: plus, busch, halme });
