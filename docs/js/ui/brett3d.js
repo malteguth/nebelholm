@@ -57,6 +57,7 @@
   /** Eigener Stoff für alles im Wasser: was unter der Oberfläche liegt, wird abgeschnitten */
   const nass = new Map();
   const insWasser = (g) => {
+    if (U3()) return g; // dort verschwindet alles von selbst im Wasser
     g.traverse((m) => {
       if (!m.isMesh) return;
       if (!nass.has(m.material)) { const n = m.material.clone(); if (m.material.type === 'MeshLambertMaterial' && m.material.vertexColors) B.teile.saum(n); n.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -WASSER)]; nass.set(m.material, n); }
@@ -77,15 +78,27 @@
     mittel: { dichte: 1.6, punkte: 2.4e6, schatten: 2048, boden: false, glanz: true, grob: false, klein: true },
     sparsam: { dichte: 1, punkte: 1.3e6, schatten: 1024, boden: false, glanz: false, grob: true, klein: false },
   };
-  let wunsch = merk.lies('grafik', 'auto'), gebremst = null;
+  STUFEN.ultra = { ...STUFEN.fein, punkte: matchMedia('(pointer: coarse)').matches ? 2.6e6 : 6.2e6 }; // nur auf Wunsch, „auto“ wählt sie nie
+  let wunsch = merk.lies('grafik', 'auto'), gebremst = null, ultraDa = false, ultraWartet = false, ultraLaedt = null; // ultraDa: das Brett darf in Ultra gebaut werden
   if (wunsch !== 'auto' && !STUFEN[wunsch]) wunsch = 'auto';
-  const stufenName = () => (wunsch !== 'auto' ? wunsch : gebremst || (matchMedia('(pointer: coarse)').matches ? 'mittel' : 'fein'));
+  // Kam Ultra nicht zustande (Absturz, Fenster geschlossen), geht es am Handy gleich, am Computer nach dem zweiten Mal mit der vorsichtigen Wahl los
+  if (wunsch === 'ultra' && merk.lies('ultraversuch', 0) > (matchMedia('(pointer: coarse)').matches ? 0 : 1)) { wunsch = 'auto'; merk.schreib('grafik', wunsch); merk.schreib('ultraversuch', 0); }
+  const stufenName = () => (wunsch === 'ultra' && !ultraDa ? 'fein' : wunsch !== 'auto' ? wunsch : gebremst || (matchMedia('(pointer: coarse)').matches ? 'mittel' : 'fein'));
+  /** Ultra liegt in eigenen Dateien, die erst beim Einschalten geladen werden. So lange steht die Stufe „fein“ */
+  const QUELLE = document.currentScript?.src || location.href, ULTRA = ['grund', 'netz', 'stoffe', 'gelaende', 'meer', 'bild', 'luft', 'pflanzen', 'bauten', 'figuren', 'felder', 'welt', 'fahrt'];
+  const ladeUltra = () => (ultraLaedt ||= (async () => {
+    if (!geht() || !r3.capabilities.isWebGL2 || !(r3.extensions.get('EXT_color_buffer_float') || r3.extensions.get('EXT_color_buffer_half_float'))) throw new Error('Grafikkarte');
+    for (const n of ULTRA) await new Promise((ja, nein) => { const x = document.createElement('script'); x.src = new URL('../ultra/' + n + '.js', QUELLE).href; x.onload = ja; x.onerror = nein; document.head.append(x); });
+    if (!B.ultra?.bereit) throw new Error('Dateien');
+  })());
+  /** Die Ultra-Welt, solange die Stufe gewählt und geladen ist, sonst null */
+  const U3 = () => (ultraDa && wunsch === 'ultra' ? B.ultra.oeffne(r3) : null);
   const G3 = () => STUFEN[stufenName()];
 
   /* ---------- Vorrat fertiger Modelle ---------- */
   const lager = new Map(), EBENE = 1;
   /** Gibt eine Kopie zurück, die selbst nicht gezeichnet wird: sammle() zeichnet alle gleichen gemeinsam */
-  const modell = (name, bau, fuss, steht) => { if (!lager.has(name)) lager.set(name, sammelbar(verschmelze(gruppe(bau()), fuss, steht))); return lager.get(name).clone(); };
+  const modell = (name, bau, fuss, steht) => { const u = U3(); if (u) return u.modell(name, bau); if (!lager.has(name)) lager.set(name, sammelbar(verschmelze(gruppe(bau()), fuss, steht))); return lager.get(name).clone(); };
   const sammelbar = (g) => { g.traverse((m) => { if (m.isMesh) { m.layers.set(EBENE); m.geometry.computeBoundingSphere(); } }); return g; };
 
   const { BODEN } = B;
@@ -98,7 +111,8 @@
 
   const RAUCH = new T.Color('#f3efe6'), STAUB = new T.Color('#d8bd92'), GLUT = new T.Color('#ff9a52');
   /** Viele gleiche Dinge in einem Zug zeichnen. setze(Liste von Matrizen) */
-  const vielfach = (bau, max, schatten = true) => {
+  const vielfach = (bau, max, schatten = true, name = '') => {
+    const u = U3(); if (u) return u.vielfach(name, bau, max, schatten);
     const g = new T.Group(), netze = verschmelze(gruppe(bau()), 0).children.map((m) => { const n = new T.InstancedMesh(m.geometry, m.material, max); n.frustumCulled = false; n.count = 0; n.castShadow = schatten && m.castShadow; n.receiveShadow = m.receiveShadow; g.add(n); return n; });
     g.userData.setze = (liste) => { for (const n of netze) { n.count = Math.min(max, liste.length); for (let i = 0; i < n.count; i++) n.setMatrixAt(i, liste[i]); n.instanceMatrix.needsUpdate = true; } };
     return g;
@@ -174,7 +188,7 @@
       this.lWahl = new T.Group(); this.lGeist = new T.Group(); this.szene.add(this.lWahl, this.lGeist);
       this.finger = new Map(); this.bewegungen = new Set();
       this.groesse = new ResizeObserver(() => this.passeAn()); this.groesse.observe(this.el);
-      this.verlust = (ev) => { ev.preventDefault(); kaputt = true; r3 = null; if (this.el.isConnected) this.beiAusfall?.(); };
+      this.verlust = (ev) => { ev.preventDefault(); kaputt = true; r3 = null; if (wunsch === 'ultra') merk.schreib('grafik', 'fein'); if (this.el.isConnected) this.beiAusfall?.(); };
       r.domElement.addEventListener('webglcontextlost', this.verlust, { once: true });
       this.verbinde();
       aktuell = this; wach = performance.now();
@@ -192,7 +206,7 @@
           b.start ??= zeit + (b.warte || 0);
           const u = klemme((zeit - b.start) / b.dauer, 0, 1);
           b.tu(u);
-          if (b.schatten && (u >= 1 || this.zaehler % (stufenName() === 'fein' ? 2 : 3) === 0)) this.schattenNeu = true;
+          if (b.schatten && (u >= 1 || (!U3() && this.zaehler % (stufenName() === 'fein' ? 2 : 3) === 0))) this.schattenNeu = true;
           if (u >= 1) { this.bewegungen.delete(b); b.ende?.(); }
         }
         if (this.schattenNeu) { r3.shadowMap.needsUpdate = this.schattenJetzt = true; this.schattenNeu = false; }
@@ -200,36 +214,39 @@
         const lebt = this.lebt(), seit = Math.min(0.12, (zeit - (this.letztes || zeit)) / 1000); this.letztes = zeit;
         if (lebt) this.lebe(zeit); else this.zuletzt = 0;
         this.qualme(seit);
-        this.sammle(); r3.render(this.szene, this.kam);
-        if (this.bewegungen.size) this.male();
+        const u = U3(), neu = this.schattenJetzt; u?.vor(this, seit); this.sammle(); u ? u.zeichne(this, seit, neu) : r3.render(this.szene, this.kam);
+        if (this.bewegungen.size || u?.fluessig(this, lebt)) this.male();
         else if (lebt) this.pause = setTimeout(() => this.male(), this.takt() - 12);
       });
     }
     /** Millisekunden zwischen zwei Bildern: schaut gerade niemand genau hin, reichen weniger */
-    takt() { return stufenName() === 'sparsam' ? 66 : performance.now() - wach > GEMACH ? 50 : TAKT; }
+    takt() { return U3() && performance.now() - wach < GEMACH ? 12 : stufenName() === 'sparsam' ? 66 : performance.now() - wach > GEMACH ? 50 : TAKT; }
     /** Alle gleichen Modelle in einem Zug zeichnen: Matrizen der sichtbaren Kopien je Netz einsammeln */
     sammle() {
-      const alle = this.schattenJetzt; this.schattenJetzt = false; // für den Schatten zählt auch, was außerhalb des Bildes steht
+      const alle = this.schattenJetzt || !!U3(); this.schattenJetzt = false; // für den Schatten zählt auch, was außerhalb des Bildes steht
       this.szene.updateMatrixWorld();
       if (!alle) blick.setFromProjectionMatrix(bildMatrix.multiplyMatrices(this.kam.projectionMatrix, this.kam.matrixWorldInverse));
       for (const s of this.stapel.values()) s.n = 0;
-      const suche = (o) => {
+      const suche = (o, regt) => {
         if (!o.visible) return;
-        if (o.isMesh && o.layers.mask === 1 << EBENE && (alle || blick.intersectsSphere(kugel.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld)))) this.lege(o);
-        for (const k of o.children) suche(k);
+        regt ||= o.userData.regt;
+        if (o.isMesh && o.layers.mask === 1 << EBENE && (alle || blick.intersectsSphere(kugel.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld)))) this.lege(o, regt);
+        for (const k of o.children) suche(k, regt);
       };
       suche(this.szene);
       for (const s of this.stapel.values()) { s.netz.visible = s.n > 0; s.netz.count = s.n; if (s.neu) { s.netz.instanceMatrix.needsUpdate = true; s.neu = false; } }
     }
-    lege(o) {
-      const spiegel = o.matrixWorld.determinant() < 0, name = o.geometry.id + '|' + o.material.id + '|' + o.renderOrder + (o.castShadow ? 's' : '') + (spiegel ? 'x' : '');
+    lege(o, regt) {
+      const u = U3(), lebt = !!u && !!(regt || o.geometry.userData.lebt), geist = !!u && o.renderOrder === 20; // in Ultra getrennt: was sich regt und die Vorschau beim Bauen
+      const spiegel = o.matrixWorld.determinant() < 0, name = o.geometry.id + '|' + o.material.id + '|' + o.renderOrder + (o.castShadow ? 's' : '') + (spiegel ? 'x' : '') + (lebt ? 'l' : '');
       let s = this.stapel.get(name);
       if (!s || s.n === s.platz) { // neu anlegen oder vergrößern
-        const platz = s ? s.platz * 2 : 4, netz = new T.InstancedMesh(o.geometry, o.material, platz);
+        const platz = s ? s.platz * 2 : 4, netz = new T.InstancedMesh(o.geometry, geist ? B.ultra.stoffe.geist : o.material, platz);
         netz.frustumCulled = false; netz.castShadow = o.castShadow; netz.receiveShadow = o.receiveShadow; netz.renderOrder = o.renderOrder; netz.matrixAutoUpdate = false;
         if (spiegel) { netz.matrix.makeScale(-1, 1, 1); netz.matrixWorld.copy(netz.matrix); } // die Spiegelung liegt am Netz, sonst wären die Flächen verkehrt herum
         if (s) { netz.instanceMatrix.array.set(s.netz.instanceMatrix.array); this.haufen.remove(s.netz); s.netz.dispose(); }
-        this.stapel.set(name, (s = { netz, platz, n: s ? s.n : 0, neu: true })); this.haufen.add(netz);
+        if (geist) netz.layers.set(5);
+        this.stapel.set(name, (s = { netz, platz, n: s ? s.n : 0, neu: true, lebt, geist })); this.haufen.add(netz);
       }
       const ziel = s.netz.instanceMatrix.array, e = o.matrixWorld.elements, ab = s.n++ * 16;
       for (let i = 0; i < 16; i++) { const w = Math.fround(spiegel && i % 4 === 0 ? -e[i] : e[i]); if (ziel[ab + i] !== w) { ziel[ab + i] = w; s.neu = true; } }
@@ -238,14 +255,16 @@
 
     /* ---------- Aufbau ---------- */
     baue(s) {
+      for (const b of [...this.bewegungen]) b.ende ? b.ende() : b.tu(1); // Laufendes abschließen, sonst bleiben Gerüst und Leuchtfelder auf dem neuen Brett stehen
+      this.bewegungen.clear();
       const t = (this.t = NH.topo(s.karte)), felder = s.karte.felder;
       this.karte = s.karte;
       for (const s of this.stapel.values()) { this.haufen.remove(s.netz); s.netz.dispose(); } this.stapel.clear();
-      if (this.insel) { this.szene.remove(this.insel); this.see?.userData.raeume(); }
+      if (this.insel) { this.szene.remove(this.insel); this.see?.userData.raeume?.(); }
       const insel = (this.insel = new T.Group());
       this.szene.add(insel);
       for (const m of [this.stege, this.bauten]) { for (const x of m.values()) this.szene.remove(x.el); m.clear(); }
-      this.landschaft = new Map(); this.zahlen.clear(); this.schilder = []; this.bewegungen.clear();
+      this.landschaft = new Map(); this.zahlen.clear(); this.schilder = [];
       const land = t.felder.filter((f) => felder[f.i].land !== 'meer');
       const xs = t.ecken.map((e) => e.x), zs = t.ecken.map((e) => e.y);
       const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -254,15 +273,23 @@
 
       // Meer, Flachwasser, Strand
       this.flachen = []; this.scheiben = [];
-      const st = G3();
-      insel.add(B.strand(land, this.mitte, this.halb, st.grob));
-      const klippen = this.streueStrand(land, s, t, insel, st);
-      this.see = B.meer(land, this.mitte, this.halb, WASSER - 0.002, st.glanz, klippen); insel.add(this.see);
-      let halme = 0;
-      const see = new T.Mesh(new T.CircleGeometry(Math.hypot(this.halb.x, this.halb.z) + 1.2, 32), new T.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
-      see.rotation.x = -Math.PI / 2; see.position.set(this.mitte.x, WASSER, this.mitte.z); see.receiveShadow = true; see.renderOrder = -2; insel.add(see);
+      const st = G3(), u = U3(); let halme = 0;
+      if (!u && B.ultra?.welt) B.ultra.schliesse();
+      r3.shadowMap.enabled = this.sonne.visible = this.himmel.visible = !u;
+      if (this.inUltra !== !!u) { // Lager und Reiter stammen noch aus der anderen Stufe
+        this.inUltra = !!u; this.traege = false; this.schnitt = undefined; this.szene.remove(this.nebelEl, ...(this.reiter || []).map((x) => x.g)); this.nebelEl = this.reiter = null;
+      }
+      this.el.querySelector('.kinotaste')?.remove(); // Foto-Modus gibt es nur in Ultra
+      if (u) { this.see = null; u.baue(this, s, t, land, insel); }
+      else {
+        insel.add(B.strand(land, this.mitte, this.halb, st.grob));
+        const klippen = this.streueStrand(land, s, t, insel, st);
+        this.see = B.meer(land, this.mitte, this.halb, WASSER - 0.002, st.glanz, klippen); insel.add(this.see);
+        const see = new T.Mesh(new T.CircleGeometry(Math.hypot(this.halb.x, this.halb.z) + 1.2, 32), new T.ShadowMaterial({ opacity: 0.2, depthWrite: false }));
+        see.rotation.x = -Math.PI / 2; see.position.set(this.mitte.x, WASSER, this.mitte.z); see.receiveShadow = true; see.renderOrder = -2; insel.add(see);
+      }
 
-      for (const f of land) { const m = landfeld(felder[f.i].land, (f.i * 7 + 3) % 5 > 2, felder[f.i].land === 'halm' && halme++ % 2 === 0); m.position.set(f.x, 0, f.y); insel.add(m); this.landschaft.set(f.i, m); }
+      for (const f of land) { const m = u ? u.landfeld(this, f, felder[f.i].land, (f.i * 7 + 3) % 5 > 2, felder[f.i].land === 'halm' && halme++ % 2 === 0) : landfeld(felder[f.i].land, (f.i * 7 + 3) % 5 > 2, felder[f.i].land === 'halm' && halme++ % 2 === 0); m.position.set(f.x, 0, f.y); insel.add(m); this.landschaft.set(f.i, m); }
       this.haefen(s, t, insel);
       this.deko(land, insel);
 
@@ -273,7 +300,7 @@
           const n = felder[f.i].zahl;
           if (!n) continue;
           const g = new T.Group().add(modell('zahlfuss', () => B.teile.zahl(n)[0], null, true), modell('zahl-' + n, () => B.teile.zahl(n)[1]));
-          g.scale.setScalar(1.16); g.position.set(f.x, H, f.y + 0.42); g.rotation.y = this.dreh;
+          g.scale.setScalar(1.16); g.position.set(f.x, this.boden(f.x, f.y + 0.42), f.y + 0.42); g.rotation.y = this.dreh;
           insel.add(g); this.zahlen.set(f.i, g);
           g.traverse((m) => { if (m.material?.map) { m.material.emissiveMap = m.material.map; m.material.emissive.set('#ffffff'); m.material.emissiveIntensity = 0; m.material.transparent = true; m.renderOrder = 5; /* Rauch zieht hinter der Zahl vorbei */ m.material.needsUpdate = true; this.scheiben.push(m.material); } });
         }
@@ -287,6 +314,7 @@
       const w = Math.hypot(this.halb.x, this.halb.z) + 1.2, so = this.sonne;
       so.position.set(this.mitte.x - 7, 10, this.mitte.z + 4.4); so.target.position.set(this.mitte.x, 0, this.mitte.z);
       Object.assign(so.shadow.camera, { left: -w, right: w, top: w, bottom: -w, near: 1, far: 26 }); so.shadow.camera.updateProjectionMatrix();
+      u?.siebe(insel);
       if (so.shadow.mapSize.x !== st.schatten) { so.shadow.mapSize.set(st.schatten, st.schatten); so.shadow.map?.dispose(); so.shadow.map = null; }
       this.passeAn();
     }
@@ -309,7 +337,10 @@
       return klippen;
     }
 
+    /** Höhe des Bodens an einer Stelle: sonst überall gleich, in Ultra hat das Land ein Relief */
+    boden(x, z) { return U3()?.gel?.hoehe(x, z) ?? H; }
     haefen(s, t, insel) {
+      const u = U3(); if (u) { u.hafen(this, s, t, insel); return; }
       const holz = [], tafeln = {};
       for (const hf of s.karte.haefen || []) {
         const ka = t.kanten[hf.kante], mx = Math.sqrt(3) * (hf.feld[0] + hf.feld[1] / 2), mz = 1.5 * hf.feld[1];
@@ -346,7 +377,7 @@
       const weit = roh.map((_, i) => um(roh, i, 4, (a) => Math.max(...a))), glatt = weit.map((_, i) => um(weit, i, 4, (a) => a.reduce((x, y) => x + y) / a.length));
       this.rinne = glatt;
       this.bahn = new T.CatmullRomCurve3(glatt.filter((_, i) => i % 3 === 0).map((r, i) => { const a = (i * 3 / N) * Math.PI * 2; return new T.Vector3(mx + Math.cos(a) * r, 0, mz + Math.sin(a) * r); }), true);
-      this.bahn.arcLengthDivisions = 400; this.bahnLang = this.bahn.getLength();
+      this.bahn.arcLengthDivisions = 400; this.bahnLang = this.bahn.getLength(); U3()?.kurs(this);
 
       const flaeche = (geo, farbe, deck) => { geo.rotateX(-Math.PI / 2); const m = new T.Mesh(geo, flach(farbe, { transparent: true, opacity: deck, depthWrite: false, side: T.DoubleSide })); return m; };
       const kiel = new T.Shape(); // Kielwasser: zwei auslaufende Streifen hinter dem Heck
@@ -380,8 +411,8 @@
       this.schein = new T.InstancedMesh(pg, new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }), 60);
       this.schein.frustumCulled = false; this.schein.count = 0; insel.add(this.schein);
       this.tuch = new T.PlaneGeometry(0.2, 0.2, 7, 1); this.tuch.translate(0.1, -0.1, 0);
-      this.zubehoer = { stand: [0, 1, 2].map((i) => vielfach(() => B.teile.marktstand(i), 40)), garten: vielfach(() => B.teile.garten(), 24), mast: vielfach(() => [rohr(0.007, 0.01, 0.5, F.holzTief, { y: 0.25, n: 6 }), B.teile.kugel(0.014, F.messing, { y: 0.505, n: 8 })], 60) };
-      this.leute = [0, 1, 2].map((i) => vielfach(() => B.teile.mensch(i), 30, false)); this.bewohner = [];
+      this.zubehoer = { stand: [0, 1, 2].map((i) => vielfach(() => B.teile.marktstand(i), 40, true, 'marktstand-' + i)), garten: vielfach(() => B.teile.garten(), 24, true, 'garten'), mast: vielfach(() => [rohr(0.007, 0.01, 0.5, F.holzTief, { y: 0.25, n: 6 }), B.teile.kugel(0.014, F.messing, { y: 0.505, n: 8 })], 60, true, 'mast') };
+      this.leute = [0, 1, 2].map((i) => vielfach(() => B.teile.mensch(i), 30, !!U3(), 'mensch-' + i)); this.bewohner = [];
       insel.add(...this.zubehoer.stand, this.zubehoer.garten, this.zubehoer.mast, ...this.leute);
       this.fahnen = new Map(); this.anbauten = new Map(); this.wehe(0);
       this.nacht = null; this.tageszeit(0);
@@ -402,9 +433,9 @@
       const seit = this.zuletzt ? zeit - this.zuletzt : TAKT;
       this.zuletzt = zeit;
       // Kommt das Gerät dauerhaft nicht auf neun Bilder je Sekunde, bleibt das Meer still
-      if (!this.bewegungen.size && !this.finger.size) this.schnitt = (this.schnitt ?? TAKT) * 0.97 + Math.min(seit, 1000) * 0.03;
+      if (!U3() && !this.bewegungen.size && !this.finger.size) this.schnitt = (this.schnitt ?? TAKT) * 0.97 + Math.min(seit, 1000) * 0.03;
       const grenze = this.grenze ?? (stufenName() === 'sparsam' ? 110 : 62);
-      if (this.schnitt > grenze + this.takt() - TAKT) { // erst eine Stufe sparsamer zeichnen, zuletzt die Bewegung anhalten
+      if (!U3() && this.schnitt > grenze + this.takt() - TAKT) { // erst eine Stufe sparsamer zeichnen, zuletzt die Bewegung anhalten
         this.schnitt = undefined;
         if (wunsch === 'auto' && stufenName() !== 'sparsam') { gebremst = stufenName() === 'fein' ? 'mittel' : 'sparsam'; setTimeout(() => this.neuBauen()); }
         else if (stufenName() === 'sparsam' || wunsch !== 'auto') { if (seit > 110) this.traege = true; }
@@ -431,7 +462,7 @@
         const dx = -Math.sin(a) * sinn, dz = Math.cos(a) * sinn;
         let nah = 9;
         for (let s = 0; s <= dauer; s += 1.2) { const p = this.schiffOrt(this.meer.weg + s * TEMPO), w = (s - dauer / 2) * 0.13; nah = Math.min(nah, Math.hypot(p.x - x - dx * w, p.z - z - dz * w)); }
-        if (nah < 1.35) continue;
+        if (nah < 1.35 || U3()?.seicht(x, z, dx, dz)) continue;
         let wert = Math.random() + (alt ? Math.min(3, Math.hypot(alt.x - x, alt.z - z)) * 0.4 : 0);
         if (this.breite) { v.set(x, 0, z).project(this.kam); if (Math.abs(v.x) > 0.86 || Math.abs(v.y) > 0.86) wert -= 10; }
         orte.push({ wert, x, z, dx, dz });
@@ -440,7 +471,7 @@
       this.meer.tauch = { ...o, t, warte: 8 + Math.random() * 9, ab: false };
       this.wal.rotation.y = Math.atan2(o.dz, -o.dx);
     }
-    platsch(x, z, groesse) { const r = this.ringe.find((q) => !q.visible); if (r) { r.visible = true; r.position.set(x, WASSER + 0.012, z); r.userData = { t: 0, groesse }; } }
+    platsch(x, z, groesse) { if (U3()) { U3().platsch(x, z, groesse); return; } const r = this.ringe.find((q) => !q.visible); if (r) { r.visible = true; r.position.set(x, WASSER + 0.012, z); r.userData = { t: 0, groesse }; } }
     tauche(dt) {
       const { kipp, blas } = this.wal.userData, vorher = this.meer.tauch.t, { auf, zug, ab } = TAUCH, ende = auf + zug + ab;
       let w = this.meer.tauch;
@@ -488,8 +519,9 @@
         if (s.gang) {
           const { von, nach } = s.gang, u = (s.gang.t += dt) / 2, dreh = sanft(u * 2.5), lauf = sanft((u - 0.3) / 0.7);
           s.g.rotation.y = von[2] + (nach[2] - von[2]) * dreh;
-          s.g.position.set(von[0] + (nach[0] - von[0]) * lauf, s.heim.y + (lauf > 0 && lauf < 1 ? Math.abs(Math.sin(u * 22)) * 0.012 : 0), von[1] + (nach[1] - von[1]) * lauf);
-          if (u >= 1) { s.gang = null; this.schattenNeu = true; }
+          const px = von[0] + (nach[0] - von[0]) * lauf, pz = von[1] + (nach[1] - von[1]) * lauf;
+          s.g.position.set(px, (s.boden ? s.boden(px, pz) : s.heim.y) + (lauf > 0 && lauf < 1 ? Math.abs(Math.sin(u * 22)) * 0.012 : 0), pz);
+          if (u >= 1) { s.gang = null; if (!U3()) this.schattenNeu = true; }
         }
       }
     }
@@ -513,7 +545,7 @@
         b.uhr += dt;
         const u = b.uhr * b.tempo, a = Math.sin(u), steht = Math.abs(a) > 0.93, w = b.w + a * b.weit, sinn = Math.cos(u) > 0 ? 1 : -1;
         const x = b.x + Math.cos(w) * b.r, z = b.z + Math.sin(w) * b.r, ry = steht ? -w - Math.PI / 2 + Math.PI : -w + (sinn > 0 ? 0 : Math.PI);
-        listen[i % 3].push(lage(x, H - 0.012 + (steht ? 0 : Math.abs(Math.sin(b.uhr * 9)) * 0.01), z, ry, 1.15));
+        listen[i % 3].push(lage(x, this.boden(x, z) - 0.012 + (steht ? 0 : Math.abs(Math.sin(b.uhr * 9)) * 0.01), z, ry, 1.15));
       });
       this.leute.forEach((l, i) => l.userData.setze(listen[i]));
     }
@@ -530,7 +562,11 @@
       netz.count = liste.length; netz.instanceMatrix.needsUpdate = true; netz.instanceColor.needsUpdate = true;
     }
     tageszeit(uhr) {
-      const n = nachtUm(uhr), alt = this.nacht;
+      const n = nachtUm(uhr), alt = this.nacht, u3 = U3();
+      if (u3) { // Sonne und Himmel wandern ständig weiter
+        u3.tageszeit(uhr, n); if (alt === 0 && n > 0) melde('abend'); if (alt === 1 && n < 1) melde('morgen'); this.nacht = n;
+        const kasten = this.el.parentElement; if (kasten) { this.kasten = kasten; kasten.style.backgroundColor = ''; } return;
+      }
       this.see.material.uniforms.uhr.value = B.teile.wind.value = uhr;
       if (n > 0) { const l = this.schein, i = l.count - 1, p = this.schiff.position; if (i >= 0) { l.setMatrixAt(i, new T.Matrix4().makeScale(1.3, 1, 1.3).setPosition(p.x, WASSER + 0.02, p.z)); l.instanceMatrix.needsUpdate = true; } }
       if (alt != null && Math.abs(alt - n) < 0.003 && !(n !== alt && (n === 0 || n === 1))) return;
@@ -550,6 +586,7 @@
     }
     /** Schornsteine und Fensterlicht nach dem aktuellen Stand der Bauten */
     haushalt(ecken) {
+      const u = U3(); if (u) { u.haushalt(this, ecken); return; }
       const m = new T.Matrix4(), alt = new Map((this.kamine || []).map((k) => [k.o, k])), l = this.schein; let i = 0;
       this.kamine = Object.entries(ecken).map(([o, b]) => {
         const e = this.t.ecken[o], stadt = b.art === 'turm', s = stadt ? 1.12 : 1.22, [x, y, z] = stadt ? [0.147, 0.34, 0.03] : [-0.065, 0.31, -0.135], g = stadt ? 1.5 : 1.15;
@@ -582,17 +619,17 @@
         const blick = (a) => -a + Math.PI / 2; // die Vorderseite zeigt vom Ort weg
         // Fahne: an der Siedlung am Brunnenplatz, in der Stadt neben dem Tor
         const fx = e.x + (stadt ? 0.2 : 0.2), fz = e.y + (stadt ? 0.34 : 0.2);
-        if (reife || stadt || this.wappenVon(s, b.p)) { mast.push(lage(fx, H - 0.03, fz, 0, stadt ? 1.15 : 0.95)); if (!fahnen.has(b.p)) fahnen.set(b.p, []); fahnen.get(b.p).push(lage(fx, H - 0.03 + (stadt ? 0.565 : 0.465), fz, 0, stadt ? 1.1 : 0.9)); }
+        if (reife || stadt || this.wappenVon(s, b.p)) { mast.push(lage(fx, this.boden(fx, fz) - 0.03, fz, 0, stadt ? 1.15 : 0.95)); if (!fahnen.has(b.p)) fahnen.set(b.p, []); fahnen.get(b.p).push(lage(fx, this.boden(fx, fz) - 0.03 + (stadt ? 0.565 : 0.465), fz, 0, stadt ? 1.1 : 0.9)); }
         if (!seiten.length) continue;
-        if (stadt) { if (reife) { const [x, z, a] = wo(0); stand[n % 3].push(lage(x, H - 0.012, z, blick(a), 1.05)); mensch(0, 0); } if (reife > 1) { const [x, z, a] = wo(1, r + (seiten.length < 2 ? 0.15 : 0)); stand[(n + 1) % 3].push(lage(x, H - 0.012, z, blick(a), 1.05)); mensch(1, 1); } if (reife > 2) mensch(0, 2); }
-        else { if (reife) { const [x, z, a] = wo(0); garten.push(lage(x, H - 0.012, z, blick(a), 1)); } if (reife > 1) mensch(0, 0); if (reife > 2 && seiten.length > 1) { const [x, z, a] = wo(1, 0.4); haus.set(o, { crew: s.spieler[b.p].crew, x, z, ry: blick(a) }); mensch(0, 1); } }
+        if (stadt) { if (reife) { const [x, z, a] = wo(0); stand[n % 3].push(lage(x, this.boden(x, z) - 0.012, z, blick(a), 1.05)); mensch(0, 0); } if (reife > 1) { const [x, z, a] = wo(1, r + (seiten.length < 2 ? 0.15 : 0)); stand[(n + 1) % 3].push(lage(x, this.boden(x, z) - 0.012, z, blick(a), 1.05)); mensch(1, 1); } if (reife > 2) mensch(0, 2); }
+        else { if (reife) { const [x, z, a] = wo(0); garten.push(lage(x, this.boden(x, z) - 0.012, z, blick(a), 1)); } if (reife > 1) mensch(0, 0); if (reife > 2 && seiten.length > 1) { const [x, z, a] = wo(1, 0.4); haus.set(o, { crew: s.spieler[b.p].crew, x, z, ry: blick(a) }); mensch(0, 1); } }
       }
       this.zubehoer.stand.forEach((v, i) => v.userData.setze(stand[i])); this.zubehoer.garten.userData.setze(garten); this.zubehoer.mast.userData.setze(mast);
       this.bewohner = G3().klein ? leute : leute.slice(0, 8); this.wandle(0);
       for (const [o, a] of this.anbauten) if (haus.get(o)?.crew !== a.crew) { this.insel.remove(a.el); this.anbauten.delete(o); }
       for (const [o, q] of haus) if (!this.anbauten.has(o)) {
         const el = modell('anbau-' + q.crew, () => { const [, f, tief] = B.teile.CREWS[q.crew]; return B.teile.fachwerk(0.12, 0.15, 0.08, f, tief, { kamin: true }); }, 0);
-        el.position.set(q.x, H - 0.012, q.z); el.rotation.y = q.ry; el.scale.setScalar(1.15); this.insel.add(el); this.anbauten.set(o, { crew: q.crew, el });
+        el.position.set(q.x, this.boden(q.x, q.z) - 0.012, q.z); el.rotation.y = q.ry; el.scale.setScalar(1.15); this.insel.add(el); this.anbauten.set(o, { crew: q.crew, el });
         if (this.gezeigt) this.errichte(el, q.x, q.z, 0.15, 0.24, 1);
       }
       // Fahnentuch je Spieler, mit eigenem Wappen oder in den Farben der Mannschaft
@@ -600,10 +637,10 @@
       for (const [p, liste] of fahnen) {
         const name = s.spieler[p].crew + JSON.stringify(s.spieler[p].wappen || null); let f = this.fahnen.get(p);
         if (!f || f.name !== name) {
-          if (f) { this.insel.remove(f.netz); f.netz.material.map.dispose(); f.netz.material.dispose(); }
+          if (f) { this.insel.remove(f.netz); (f.netz.material.map || f.netz.material.uniforms.uKarte.value).dispose(); f.netz.material.dispose(); }
           const bild = new T.CanvasTexture(this.wappenVon(s, p) || this.mannschaftsTuch(s.spieler[p].crew)); bild.encoding = T.sRGBEncoding;
-          const netz = new T.InstancedMesh(this.tuch, new T.MeshLambertMaterial({ map: bild, side: T.DoubleSide }), 12); netz.frustumCulled = false; netz.castShadow = true;
-          f = { name, netz }; this.fahnen.set(p, f); this.insel.add(netz);
+          const u = U3(), netz = new T.InstancedMesh(u ? u.tuch() : this.tuch, u ? u.fahnenstoff(bild) : new T.MeshLambertMaterial({ map: bild, side: T.DoubleSide }), 12); netz.frustumCulled = false; netz.castShadow = true;
+          f = { name, netz }; this.fahnen.set(p, f); this.insel.add(netz); u?.wirft(netz);
         }
         f.netz.count = Math.min(12, liste.length); liste.slice(0, 12).forEach((m, i) => f.netz.setMatrixAt(i, m)); f.netz.instanceMatrix.needsUpdate = true;
       }
@@ -617,15 +654,15 @@
     /** Neues Gebäude: Gerüst steht, das Haus wächst, Staub und Hammerschläge, dann fällt das Gerüst */
     errichte(el, x, z, q, hoch, leise) {
       if (ruhig()) { this.male(true); return; }
-      const g = modell('geruest' + q, () => B.teile.geruest(q, hoch), 0), y = H - 0.02, s = el.scale.clone(), dauer = 2000; let staub = 0;
-      g.position.set(x, y, z); this.szene.add(g); el.scale.y = 0.001;
+      const g = modell('geruest' + q, () => B.teile.geruest(q, hoch), 0), y = this.boden(x, z) - 0.02, s = el.scale.clone(), dauer = 2000; let staub = 0;
+      g.position.set(x, y, z); this.szene.add(g); el.scale.y = 0.001; el.userData.regt = g.userData.regt = true;
       if (!leise) melde('bau-los', { dauer, art: q > 0.35 ? 'turm' : 'huette' });
       this.bewege({ dauer, schatten: true, tu: (u) => {
         g.scale.y = Math.max(0.001, sanft(u / 0.16) * (1 - sanft((u - 0.86) / 0.14)));
         const w = klemme((u - 0.14) / 0.68, 0, 1), takt = w * 7, stoss = Math.floor(takt) + sanft((takt % 1) * 2.2); // in Schüben, passend zu den Hammerschlägen
         el.scale.set(s.x, Math.max(0.001, s.y * Math.min(1, stoss / 7)), s.z);
         if (u < 0.85 && u - staub > 0.045) { staub = u; const a = Math.random() * 6.28; this.wolke(x + Math.cos(a) * q, H + 0.04, z + Math.sin(a) * q, { dauer: 0.8, gross: 0.075, vy: 0.14, vx: 0, farbe: STAUB }); }
-      }, ende: () => { this.szene.remove(g); el.scale.copy(s); this.schattenNeu = true; if (!leise) melde('bau-fertig'); if (!this.lebt()) this.wolken.liste.length = 0; } });
+      }, ende: () => { this.szene.remove(g); el.scale.copy(s); el.userData.regt = false; this.schattenNeu = true; if (!leise) melde('bau-fertig'); if (!this.lebt()) this.wolken.liste.length = 0; } });
     }
 
     /* ---------- Karren ---------- */
@@ -650,7 +687,7 @@
         if (u <= 0) return;
         if (!los) { los = true; g.visible = true; melde('karren', { rohstoff, dauer }); }
         const w = von + (bis - von) * u, a = klemme(w / lang, 0, 1), o = kurve.getPointAt(a), r = kurve.getTangentAt(a, v);
-        g.position.set(o.x, o.y + Math.abs(Math.sin(w * 28)) * 0.006, o.z); g.rotation.set(0, Math.atan2(r.x, r.z), Math.sin(w * 19) * 0.03); achse.rotation.x = w / 0.048;
+        g.position.set(o.x, (U3()?.weghoehe(o.x, o.z) ?? o.y) + Math.abs(Math.sin(w * 28)) * 0.006, o.z); g.rotation.set(0, Math.atan2(r.x, r.z), Math.sin(w * 19) * 0.03); achse.rotation.x = w / 0.048;
         g.scale.setScalar(1.1 * Math.min(1, sanft(u / 0.1) + 0.001) * (1 - sanft((u - 0.9) / 0.1) * 0.999));
       }, ende: () => { this.insel.remove(g); fleck.geometry.dispose(); fleck.material.dispose(); } });
     }
@@ -708,7 +745,7 @@
           const s = klemme((kopf - i * abstand) / lang, 0, 1), p = kurve.getPointAt(s), r = kurve.getTangentAt(s, v), takt = kopf * 7.5 + i * 1.9;
           g.visible = s > 0 && s < 1;
           const satz = huerden.reduce((q, e) => Math.max(q, Math.exp(-(((p.x - e.x) ** 2 + (p.z - e.y) ** 2) / 0.12))), 0) * 0.6; // Sprung über Bauten
-          g.position.set(p.x, H + 0.02, p.z); g.rotation.y = Math.atan2(r.x, r.z);
+          g.position.set(p.x, U3()?.weghoehe(p.x, p.z) ?? H + 0.02, p.z); g.rotation.y = Math.atan2(r.x, r.z);
           leib.position.y = satz + Math.abs(Math.sin(takt / 2)) * 0.05; leib.rotation.x = Math.sin(takt) * 0.11; fleck.position.y = satz > 0.1 ? satz * 0.9 : 0.004;
           beine[0].rotation.x = Math.sin(takt) * 0.85; beine[1].rotation.x = -Math.sin(takt + 0.5) * 0.85;
           if (g.visible && kopf - staub > 0.16) this.wolke(p.x - r.x * 0.16, H + 0.05, p.z - r.z * 0.16, { dauer: 0.65, gross: 0.085, vy: 0.1, vx: 0, farbe: STAUB });
@@ -723,7 +760,7 @@
     /* ---------- Stand zeigen ---------- */
     zeige(s) {
       if (!this.karte || (this.karte !== s.karte && JSON.stringify(this.karte) !== JSON.stringify(s.karte))) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
-      this.karte = s.karte; this.stand = s;
+      this.karte = s.karte; this.stand = s; if (wunsch === 'ultra' && !ultraDa && !ultraWartet) Brett3D.setzeGrafik('ultra');
       const t = this.t, crew = (p) => s.spieler[p].crew, erst = !this.gezeigt;
       if (erst) { this.logNr = s.logNr; if (this.karteAlt !== JSON.stringify(s.karte)) { this.karteAlt = JSON.stringify(s.karte); this.seit = null; } }
       const wuchs = () => { this.wachse(s); };
@@ -754,10 +791,10 @@
     /** nach einem Wechsel der Grafikstufe alles neu aufbauen, der Spielstand bleibt */
     neuBauen() { const s = this.stand; if (!s) return; const m = this.meer?.uhr || 0, w = this.wahl; this.karte = null; this.zeige(s); this.meer.uhr = m; this.nacht = null; this.waehle(w); this.male(true); }
     /** Lagerplatz der Raubritter: in der Wüste vor dem Gerippe, sonst hinter der Zahl */
-    lager(i) { const f = this.t.felder[i]; return new T.Vector3(f.x, H, f.y + (this.karte.felder[i].land === 'geysir' ? 0.3 : -0.26)); }
+    lager(i) { const f = this.t.felder[i], z = f.y + (this.karte.felder[i].land === 'geysir' ? 0.3 : -0.26); return new T.Vector3(f.x, this.boden(f.x, z), z); }
     anKante(o, crew) { const k = this.t.kanten[o], m = modell('steg-' + crew, () => B.teile.steg(crew), null, true); m.position.set(k.x, H - 0.03, k.y); m.rotation.y = (-k.winkel * Math.PI) / 180; m.scale.set(1.08, 1.15, 1.2); return m; }
     anEcke(o, art, crew) { const e = this.t.ecken[o], m = modell(art + '-' + crew, () => B.teile[art](crew), null, true); m.position.set(e.x, H - 0.03, e.y); m.scale.setScalar(art === 'turm' ? 1.12 : 1.22); return m; }
-    falle(el) { const y = el.position.y; this.bewege({ dauer: 420, schatten: true, tu: (u) => { el.position.y = y + (1 - u) * (1 - u) * 1.3 - Math.sin(u * Math.PI) * 0.03; } }); }
+    falle(el) { const y = el.position.y; el.userData.regt = true; this.bewege({ dauer: 420, schatten: true, tu: (u) => { el.position.y = y + (1 - u) * (1 - u) * 1.3 - Math.sin(u * Math.PI) * 0.03; if (u >= 1) el.userData.regt = false; } }); }
 
     /** Felder aufleuchten lassen, wenn ihre Zahl gewürfelt wurde */
     treffer(felder) {
@@ -765,9 +802,9 @@
         const g = this.zahlen.get(f), o = this.t.felder[f], land = this.landschaft.get(f)?.userData;
         if (!g) continue;
         if (land?.wiege) this.bewege({ dauer: 1500, tu: land.wiege, ende: () => land.wiege(1) });
-        const m = new T.Mesh(sechseck, flach('#fff3b0', { transparent: true, opacity: 0, depthWrite: false }));
-        m.position.set(o.x, OBEN + 0.012, o.y); this.szene.add(m);
-        this.bewege({ dauer: 1500, tu: (u) => { const w = Math.abs(Math.sin(u * Math.PI * 3)); g.scale.setScalar(1.16 + w * 0.34); g.position.y = H + w * 0.12; m.material.opacity = w * 0.6; }, ende: () => { this.szene.remove(m); m.material.dispose(); g.scale.setScalar(1.16); g.position.y = H; } });
+        const m = new T.Mesh(sechseck, flach('#fff3b0', { transparent: true, opacity: 0, depthWrite: false })), y = g.position.y;
+        m.position.set(o.x, OBEN + 0.012, o.y); if (!U3()) this.szene.add(m);
+        this.bewege({ dauer: 1500, tu: (u) => { const w = Math.abs(Math.sin(u * Math.PI * 3)); g.scale.setScalar(1.16 + w * 0.34); g.position.y = y + w * 0.12; m.material.opacity = w * 0.6; }, ende: () => { this.szene.remove(m); m.material.dispose(); g.scale.setScalar(1.16); g.position.y = y; } });
       }
     }
 
@@ -775,7 +812,7 @@
     leere(g) { for (const c of [...g.children]) { g.remove(c); c.traverse((m) => { if (m.userData.eigen) { m.geometry.dispose(); m.material.dispose(); } }); } }
     marke(geo, farbe, x, z, ebene, dreh = 0, deck = 1) {
       const m = new T.Mesh(geo, flach(farbe, { ...oben, opacity: deck }));
-      m.rotation.set(-Math.PI / 2, 0, dreh); m.position.set(x, H + 0.03, z); m.renderOrder = ebene; m.userData.eigen = true;
+      m.rotation.set(-Math.PI / 2, 0, dreh); m.position.set(x, H + 0.03, z); m.renderOrder = ebene; m.userData.eigen = true; if (U3()) m.layers.set(2);
       return m;
     }
     waehle(wahl) {
@@ -809,7 +846,7 @@
         // Vorschau liegt über den Markierungen
         g.traverse((m) => { if (m.isMesh && !m.userData.eigen) m.renderOrder = 20; });
       }
-      this.male(true);
+      this.male(!U3()); // in Ultra wirft die Vorschau keinen Schatten
     }
 
     /* ---------- Kamera ---------- */
@@ -959,10 +996,22 @@
   Brett3D.geht = geht;
   Brett3D.grafik = () => ({ wunsch, stufe: stufenName() });
   /** Auswahl für das Spielmenü */
-  Brett3D.grafikBlatt = () => NH.ui.blatt({ titel: 'Grafik', klasse: 'klein', inhalt: (zu) => h('div.menueliste', null,
-    [['auto', 'Automatisch', 'passt sich deinem Gerät an'], ['fein', 'Fein', 'schärfste Schatten und Böden'], ['mittel', 'Mittel', 'gut für die meisten Handys'], ['sparsam', 'Sparsam', 'schont Akku und ältere Geräte']].map(([k, n, was]) =>
-      h('button', { type: 'button', 'aria-pressed': String(wunsch === k), onclick: () => { zu(); Brett3D.setzeGrafik(k); } }, h('span', null, h('b', null, (wunsch === k ? '✓ ' : '') + n), h('small', { style: { display: 'block', fontWeight: 400 } }, was))))) });
-  Brett3D.setzeGrafik = (v) => { wunsch = STUFEN[v] ? v : 'auto'; gebremst = null; merk.schreib('grafik', wunsch); aktuell?.neuBauen(); };
+  Brett3D.grafikBlatt = () => NH.ui.blatt({ titel: 'Grafik', klasse: 'klein', inhalt: (zu) => [h('div.menueliste', null,
+    [['auto', 'Automatisch', 'passt sich deinem Gerät an'], ['ultra', 'Ultra', 'das Schönste, was geht, für schnelle Computer'], ['fein', 'Fein', 'schärfste Schatten und Böden'], ['mittel', 'Mittel', 'gut für die meisten Handys'], ['sparsam', 'Sparsam', 'schont Akku und ältere Geräte']].map(([k, n, was]) =>
+      h('button', { type: 'button', 'aria-pressed': String(wunsch === k), onclick: () => { zu(); Brett3D.setzeGrafik(k); } }, h('span', null, h('b', null, (wunsch === k ? '✓ ' : '') + n), h('small', { style: { display: 'block', fontWeight: 400 } }, was))))),
+    aktuell?.inUltra && U3()?.fahrt.menue(aktuell, zu)] });
+  Brett3D.setzeGrafik = (v) => {
+    if (v === 'ultra' && wunsch === v && ultraDa && aktuell?.inUltra) return;
+    wunsch = STUFEN[v] ? v : 'auto'; gebremst = null; merk.schreib('grafik', wunsch); ultraDa = false; // bis zum Umbau zeichnet noch die alte Stufe
+    if (wunsch !== 'ultra' || !aktuell) { aktuell?.neuBauen(); return; }
+    // erst den Hinweis zeigen, dann laden und bauen, das dauert ein paar Sekunden
+    const tafel = h('div.ultralade', { role: 'status', style: { position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', zIndex: 5, padding: '10px 18px', borderRadius: '999px', background: 'rgba(16,40,48,.86)', color: '#fbfaf4', fontWeight: 700, pointerEvents: 'none' } }, 'Ultra-Grafik wird aufgebaut …'), weg = () => tafel.remove();
+    aktuell?.el.append(tafel); aktuell?.el.querySelectorAll('.ultralade').forEach((x) => x !== tafel && x.remove());
+    merk.schreib('ultraversuch', merk.lies('ultraversuch', 0) + 1); ultraWartet = true;
+    ladeUltra().then(() => new Promise((f) => setTimeout(f, 60))).then(() => { ultraWartet = false; if (wunsch === 'ultra' && !ultraDa) { ultraDa = true; aktuell?.neuBauen(); } requestAnimationFrame(() => requestAnimationFrame(() => { weg(); setTimeout(() => merk.schreib('ultraversuch', 0), 5000); })); }).catch((f) => {
+      console.error('Ultra-Grafik:', f); ultraLaedt = null; ultraDa = ultraWartet = false; wunsch = 'fein'; tafel.textContent = f?.message === 'Grafikkarte' ? 'Ultra läuft auf diesem Gerät nicht, es bleibt bei „Fein“' : 'Ultra ließ sich nicht laden, es bleibt bei „Fein“'; setTimeout(weg, 4000); aktuell?.neuBauen();
+    });
+  };
   Brett3D.bewegt = () => bewegt;
   Brett3D.schalteBewegung = (an) => { bewegt = !!an; merk.schreib('leben', bewegt); if (aktuell) { aktuell.traege = false; aktuell.schnitt = undefined; } wecke(); };
   NH.ui.Brett3D = Brett3D;
