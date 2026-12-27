@@ -163,7 +163,7 @@
       float nah = lupe(gx * 2.6, gy * 2.6);
       if (nah > 0.) { vec4 q = dreh(land == 1 || land == 3 || land == 4 ? ${NR.gras} : land == 5 ? ${NR.fels} : ${NR.sand}, p, 14.6, 2.1) - .5; o.f *= 1. + q.r * .7 * nah; o.n += q.gb * 1.5 * nah; }
       float nass = smoothstep(.062, .012, y - uMeer.x + (r3.r - .5) * .02) * step(.2, d);
-      Flaeche f; f.g = ng; f.n = normalize(vec3(ng.x + o.n.x * 1.15, ng.y, ng.z + o.n.y * 1.15)); f.farbe = o.f * (1. - nass * .42); f.rau = mix(o.r, .22, nass); f.metall = 0.; f.durch = 0.; f.ao = 1. - steil * .3; f.glut = 0.; f.hoch = 0.;
+      Flaeche f; f.g = ng; f.n = normalize(vec3(ng.x + o.n.x * 1.15, ng.y, ng.z + o.n.y * 1.15)); f.farbe = o.f * (1. - nass * .42); f.rau = mix(o.r, .22, nass); f.metall = 0.; f.durch = 0.; f.ao = 1. - steil * .3; f.glut = 0.; f.hoch = 0.; f.flaum = 0.;
       f.ao *= .78 + .22 * smoothstep(.1, .55, o.h);
       aus = beleuchte(f, vWelt);
       if (z.a > .01 && land > 0) { float g = z.a * smoothstep(.0, .06, rand); aus.rgb += ${c('#ffd36a')} * g * (.35 + 2.2 * smoothstep(.09, .03, abs(rand - .08))); }

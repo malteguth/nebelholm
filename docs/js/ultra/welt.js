@@ -6,16 +6,16 @@
   const T = globalThis.THREE, B = globalThis.NH3D, U = B?.ultra;
   if (!U) return;
   const { werte: w, Bau, stoffe, v3, klemme } = U, H = B.H, MEER = U.MEER, EBENE = 1, TAU = 2 * Math.PI, merk = globalThis.NH?.ui?.merk || { lies: (_, s) => s, schreib() {} };
-  const LEBT = /^(schaf|windrad|reiter|bein|karren|radachse|kogge|moewe|fluegel|wal|fontaene|ruder)/;
+  const LEBT = /^(schaf|mensch|windrad|reiter|bein|karren|radachse|kogge|moewe|fluegel|wal|fontaene|ruder)/;
   const plaene = (U.plaene ||= {}), sicht = new T.Frustum(), sichtMatrix = new T.Matrix4();
 
   class Welt {
     constructor(r) { Object.assign(this, { r, lager: new Map(), werfer: [], lampen: [], sonne: v3(9, 9, 9), bild: new U.Bild(r), stufig: [], fluss: 0 }); this.fahrt = new U.Fahrt(this); if (!U.guete.starr) this.bild.skala = klemme(+merk.lies('ultraskala', 1) || 1, 0.5, 1); }
     /* ---------- Modelle ---------- */
     netz(x, o = {}) {
-      if (x instanceof Bau) x = x.fertig();
-      if (x.isBufferGeometry) { if (o.backen !== false) U.backe(this.r, x, { boden: o.boden, kraft: o.kraft ?? 1 }); x = new T.Mesh(x, o.stoff || stoffe.modell); }
-      x.castShadow = o.schatten !== false; return x;
+      const teile = x.teile || []; if (x instanceof Bau) x = x.fertig();
+      if (x.isBufferGeometry) { if (o.backen !== false) U.backe(this.r, x, { boden: o.boden, kraft: o.kraft ?? 1, zerlegt: !!teile.length }); x = teile.length ? U.zerlege(x, teile, o.stoff || stoffe.modell) : new T.Mesh(x, o.stoff || stoffe.modell); }
+      x.traverse((m) => { m.castShadow = o.schatten !== false; }); return x;
     }
     modell(name, bau) {
       let g = this.lager.get(name);
@@ -25,15 +25,15 @@
         else { const alt = B.teile.gruppe(bau()), geo = U.uebernimm(alt); if (geo.attributes.position.count) g.add(this.netz(geo, { boden: lebt ? null : 0 })); }
         g.traverse((m) => { if (m.isMesh) { m.layers.set(EBENE); m.geometry.computeBoundingSphere(); m.geometry.userData.lebt = lebt; } }); this.lager.set(name, g);
       }
-      return g.clone();
+      const neu = g.clone(); if (name.startsWith('karren')) this.ochsen.set(neu, {}); return neu;
     }
     vielfach(name, bau, max, schatten) {
+      if (name.startsWith('mensch')) { const g = new T.Group(); g.userData.setze = () => this.raeumeWeg(); return g; } // Bewohner sind hier einzelne Figuren mit Gelenken, siehe U.belebe
       const k = 'viele-' + name; let geo = this.lager.get(k);
       if (!geo) { const [, key, rest] = name.match(/^([a-zA-Z]+)(.*)$/), plan = plaene[key]; geo = plan ? plan(rest.replace(/^-/, ''), this) : U.uebernimm(B.teile.gruppe(bau())); if (geo instanceof Bau) geo = geo.fertig(); U.backe(this.r, geo, { boden: 0 }); this.lager.set(k, geo); }
-      const g = new T.Group(), n = new T.InstancedMesh(geo, stoffe.modell, max); n.frustumCulled = false; n.count = 0; n.castShadow = schatten; n.userData.lebt = name.startsWith('mensch'); g.add(n); this.neueWerfer.push(n);
+      const g = new T.Group(), n = new T.InstancedMesh(geo, stoffe.modell, max); n.frustumCulled = false; n.count = 0; n.castShadow = schatten; g.add(n); this.neueWerfer.push(n);
       const rueckt = name === 'garten' ? 0.46 : name.startsWith('marktstand') ? 0.4 : 0;
       g.userData.setze = (l) => {
-        if (n.userData.lebt) this.raeumeWeg();
         n.count = Math.min(max, l.length); for (let i = 0; i < n.count; i++) n.setMatrixAt(i, rueckt ? this.rueckeBeiseite(l[i], rueckt) : l[i]); n.instanceMatrix.needsUpdate = true;
         if (rueckt) { const s = l.slice(0, n.count).map(({ elements: e }) => [e[12], e[14]]); if (String(this.beete.get(name) || '') !== String(s)) { this.beete.set(name, s); this.kartenNeu = true; } }
       };
@@ -47,12 +47,11 @@
     }
     /** Bewohner gehen neben dem Bohlenweg auf und ab statt durch ihn hindurch */
     raeumeWeg() {
-      let neu = false; for (const e of this.brett.bewohner) { if (e.geprueft) continue; e.geprueft = true; const o = this.bohlen.find((q) => Math.hypot(q.x - e.x, q.z - e.z) < 0.01), d = o ? this.ausweichen(o, e.w, 0.5) : 0; if (d) { e.w += d; e.weit = 0.28; neu = true; } }
-      if (neu) queueMicrotask(() => this.brett.wandle(0)); // sobald alle drei Trachten ihre alten Plätze eingetragen haben
+      for (const e of this.brett.bewohner) { if (e.geprueft) continue; e.geprueft = true; const o = this.bohlen.find((q) => Math.hypot(q.x - e.x, q.z - e.z) < 0.01), d = o ? this.ausweichen(o, e.w, 0.5) : 0; if (d) { e.w += d; e.weit = 0.28; } }
     }
     /* ---------- Aufbau ---------- */
     baue(b, s, t, land, insel) {
-      this.entsorge(); this.insel = insel; this.beete = new Map();
+      this.entsorge(); this.insel = insel; this.beete = new Map(); this.leute = new Map(); this.ochsen = new Map(); this.hirsche = []; this.gezaehlt = null;
       this.brett = b; const felder = s.karte.felder, art = (i) => felder[i].land, spiegel = (i) => (i * 7 + 3) % 5 > 2; this.neueWerfer = [];
       const haefen = (s.karte.haefen || []).map((hf) => { const k = t.kanten[hf.kante], mx = Math.sqrt(3) * (hf.feld[0] + hf.feld[1] / 2), mz = 1.5 * hf.feld[1], l = Math.hypot(mx - k.x, mz - k.y) || 1; return { ...hf, k, x: k.x + ((mx - k.x) / l) * 0.72, z: k.y + ((mz - k.y) / l) * 0.72, dx: (mx - k.x) / l, dz: (mz - k.y) / l }; });
       this.haefen = haefen; this.bohlen = haefen.flatMap(({ k, x, z }) => [k.a, k.b].map((i) => ({ x: t.ecken[i].x, z: t.ecken[i].y, w: Math.atan2(z - t.ecken[i].y, x - t.ecken[i].x) }))); this.gel?.raeume(); const gel = (this.gel = U.gelaende(land, art, spiegel, b.mitte, b.halb, t.ecken, haefen)); insel.add(gel.netz); this.neueWerfer.push(gel.netz); gel.netz.castShadow = true;
@@ -69,7 +68,7 @@
     }
     /** Was erst im Lauf der Partie auftaucht, schon jetzt bauen und übersetzen, damit später nichts stockt */
     vorrat(s) {
-      for (const { crew } of s.spieler) for (const n of ['huette-', 'turm-', 'steg-']) this.modell(n + crew); for (const i of [0, 1, 2]) { this.modell('reiter' + i); this.modell('bein' + i); } for (const n of ['radachse', 'geruest0.33', 'geruest0.39', 'geruest0.15', ...['holz', 'lehm', 'schafe', 'stroh', 'stein'].map((x) => 'karren-' + x)]) this.modell(n);
+      for (const { crew } of s.spieler) for (const n of ['huette-', 'turm-', 'steg-']) this.modell(n + crew); for (const i of [0, 1, 2]) for (const n of ['reiter', 'bein', 'mensch']) this.modell(n + i); for (const n of ['radachse', 'geruest0.33', 'geruest0.39', 'geruest0.15', ...['holz', 'lehm', 'schafe', 'stroh', 'stein'].map((x) => 'karren-' + x)]) this.modell(n);
       if (!this.uebersetzt) { this.uebersetzt = true; const probe = new T.Scene(), g = new Bau().kiste(1, 1, 1).fertig(); for (const m of [stoffe.modell, stoffe.geist]) probe.add(new T.InstancedMesh(g, m, 1)); this.r.compile(probe, this.brett.kam); g.dispose(); }
     }
     /** Landfeld: der Boden gehört schon zum Gelände, hier kommen Tiere, Mühle und Beiwerk */
@@ -119,7 +118,7 @@
     /** ohne Pause weiterzeichnen, solange jemand zuschaut oder die Kamera fliegt */
     fluessig(b, lebt) { const ja = !!this.fahrt.lauf || (lebt && b.takt() < 20); this.fluss = ja ? this.fluss + 1 : 0; return ja; }
     /** vor jedem Bild, noch ehe die Modelle eingesammelt werden */
-    vor(b, seit) { this.regle(seit * 1000); this.fahrt.taste(b); this.fahrt.begruesse(b); this.blick = this.fahrt.schritt(b, seit); }
+    vor(b, seit) { this.regle(seit * 1000); this.fahrt.taste(b); this.fahrt.begruesse(b); U.belebe(this, b); this.blick = this.fahrt.schritt(b, seit); }
     /** Innere Auflösung nachführen: Ziel sind mindestens 40 Bilder je Sekunde */
     regle(ms) {
       const q = (this.regler ||= { mittel: 16, n: 0, sperre: 0, hoch: -1e9, strafe: 4000, schritte: 0, umsonst: 0, lahm: 0 }), { bild } = this, jetzt = performance.now(), echt = jetzt - (q.zuletzt || jetzt);
@@ -147,18 +146,22 @@
     tageszeit(uhr, n) { const fest = U.festeUhr; w.uUhr.value = uhr; this.zeit = U.beleuchte(fest ?? uhr, fest == null ? n : U.nachtUm(fest)); }
     /* ---------- ein Bild ---------- */
     zeichne(b, seit, neu) {
-      const { r, bild } = this, c = r.domElement, fest = [], lebt = []; bild.masse(c.width, c.height);
+      const { r, bild } = this, c = r.domElement, fest = [], lebt = [], amOrt = []; bild.masse(c.width, c.height);
       for (const m of this.werfer) if (m.castShadow && m.count !== 0) (m.userData.lebt ? lebt : fest).push(m);
-      for (const s of b.stapel.values()) if (s.n && s.netz.castShadow && !s.geist) (s.lebt ? lebt : fest).push(s.netz);
+      for (const s of b.stapel.values()) if (s.n && s.netz.castShadow && !s.geist) { (s.lebt ? lebt : fest).push(s.netz); const { teil, lebt: zieht } = s.netz.geometry.userData; if (s.lebt && teil && !zieht) amOrt.push(s.netz); }
       // Nah am Betrachter die feine Fassung, sonst die sparsame. Beim Zurück gilt eine etwas größere Entfernung, damit nichts flackert
       const auge = b.kam.position, mass = c.height / (2 * Math.tan((b.kam.fov * Math.PI) / 360));
       for (const m of this.stufig) { const k = m.geometry.boundingSphere, d = Math.max(0.2, k.center.distanceTo(auge) - k.radius * 0.8), fein = mass / d > (m.userData.fein ? 175 : 205) * (m.userData.ab || 1); if (fein !== !!m.userData.fein) { m.userData.fein = fein; m.geometry = m.userData.stufen[fein ? 1 : 0]; } }
+      for (const { n, netz } of b.stapel.values()) { // Wolle: Aus der Ferne genügt ein Teil der Locken. Sie stehen am Ende des Netzes, zufällig über den Leib verteilt
+        const g = netz.geometry, { locken } = g.userData, e = netz.instanceMatrix.array; if (!n || !locken) continue; let d = 99; for (let k = 12; k < n * 16; k += 16) d = Math.min(d, Math.hypot(e[k] - auge.x, e[k + 1] - auge.y, e[k + 2] - auge.z));
+        g.setDrawRange(0, g.index.count - Math.round((locken / 3) * (1 - klemme(((mass / Math.max(d - 0.2, 0.2)) * 0.015 - 1) / 5, 0.12, 1))) * 3);
+      }
       const sch = bild.schatten, winkel = this.sonne.angleTo(w.uRichtung.value), gedreht = winkel > 0.005, sprung = winkel > 0.16; let wo = null;
       if (neu || sprung || !sch.lage || (gedreht && !sch.lauf)) { this.sonne.copy(w.uRichtung.value); wo = sch.blick(b.mitte.x, b.mitte.z, this.R); }
       bild.siebe = (kam, spiegel) => { if (kam) sicht.setFromProjectionMatrix(sichtMatrix.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse)); for (const m of this.gruen) { m.visible = (!m.userData.scheibe || w.uInsel.value.w > 0) && (!kam || ((!spiegel || m.userData.gross) && sicht.intersectsSphere(m.geometry.boundingSphere))); if (spiegel && m.userData.stufen) m.geometry = m.userData.stufen[0]; else if (m.userData.stufen) m.geometry = m.userData.stufen[m.userData.fein ? 1 : 0]; } };
       const auto = r.autoClear; r.autoClear = false; sch.laufe(() => fest.slice(), lebt, wo, neu || sprung);
       if (neu || this.kartenNeu) this.belege(b);
-      if (neu || this.kartenNeu) { bild.karten.baue(fest.filter((m) => m !== this.gel.netz), this.gel.bewuchs); this.kartenNeu = false; }
+      if (neu || this.kartenNeu) { bild.karten.baue([...fest.filter((m) => m !== this.gel.netz), ...amOrt], this.gel.bewuchs); /* Wachen regen sich nur auf der Stelle, ihr Schatten im Feuerschein bleibt */ this.kartenNeu = false; }
       if (w.uLampe.value > 0.001) bild.karten.leuchte(this.lampenliste(b)); r.autoClear = auto;
       this.luft.laufe(b, seit); const s = this.blick; bild.spiegel = Math.min(1, Math.max(0, ((s || b).kipp - 0.92) / 0.08)); bild.zeichne(b.szene, b.kam, { dt: seit, weit: s ? Math.max(3, Math.min(b.weit, s.ab)) : b.weit / b.k, danach: () => { b.kam.layers.mask = 1 << 5; r.render(b.szene, b.kam); } });
     }
@@ -172,7 +175,7 @@
       if (!w.uBelegt.value) { const t = new T.DataTexture(d, G, G, T.RedFormat, T.UnsignedByteType); t.minFilter = t.magFilter = T.LinearFilter; w.uBelegt.value = t; } w.uBelegt.value.image.data = d; w.uBelegt.value.needsUpdate = true; // nach einem Stufenwechsel ist d ein neues Feld
     }
     lampenliste(b) {
-      const l = [...this.lampen, ...this.glutlampen.filter((x) => !(x.raub > 0.5))], u = w.uUhr.value; if (b.schiff) { const p = b.schiff.position; l.push({ x: p.x, z: p.z, y: 0.35, r: 1.1, f: [1.5, 0.85, 0.35], frei: 0.4 }); }
+      const l = [...this.lampen, ...this.glutlampen.filter((x) => !(x.raub > 0.5)), ...[...this.leute.values()].flatMap((f) => f.licht || [])], u = w.uUhr.value; if (b.schiff) { const p = b.schiff.position; l.push({ x: p.x, z: p.z, y: 0.35, r: 1.1, f: [1.5, 0.85, 0.35], frei: 0.4 }); }
       const n = b.nebelEl; if (n?.visible) { const fl = 0.85 + 0.15 * Math.sin(u * 7.3) * Math.sin(u * 3.7 + 1); l.push({ x: n.position.x + (U.feuerstelle?.[0] || 0), z: n.position.z + (U.feuerstelle?.[1] || 0.2), y: n.position.y + 0.12, r: 1.5, f: [3.4 * fl, 1.5 * fl, 0.45 * fl], frei: 0.1 }); }
       return l;
     }

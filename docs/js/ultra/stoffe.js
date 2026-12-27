@@ -58,7 +58,7 @@
       return s / 4.;
       #endif
     }
-    struct Flaeche { vec3 farbe, n, g; float rau, metall, durch, ao, glut, hoch; };
+    struct Flaeche { vec3 farbe, n, g; float rau, metall, durch, ao, glut, hoch, flaum; };
     vec2 inselUv(vec2 p) { return (p - uInsel.xy) / (2. * uInsel.z) + .5; }
     float blende(float x) { x = 1. - x; float y = x * x; return y * y * x; }
 
@@ -87,6 +87,8 @@
       vec3 bd = texture(uBodenfarbe, iu).rgb * (uLicht * max(l.y, 0.) * .5 + uSH[0]); umg += matt * bd * (.5 - .5 * f.n.y) * (.35 + .65 * ao) * exp(-max(f.hoch, 0.) * 1.6) * .85;
       vec3 r = reflect(-v, f.n); float fre = blende(nv); vec3 sg = glanz + (max(vec3(1. - f.rau), glanz) - glanz) * fre;
       umg += himmel(r, f.rau) * sg * clamp(ao * 1.3 - .15 + f.metall * .1, 0., 1.) * mix(1., .55, f.rau * (1. - f.metall));
+      // Von Fell, Wolle und Tuch stehen feine Härchen ab. Am Rand der Form fangen sie das Licht, das macht die Fläche weich
+      if (f.flaum > 0.) { float x = 1. - nv; vec3 fl = mix(f.farbe, vec3(hell(f.farbe)), .3) * f.flaum * x * x * x; c += fl * sonne * clamp(nl * .7 + .3, 0., 1.); umg += fl * streulicht(f.n) * fao; }
       // Laternen und Fenster: Lichtkarte von oben, die Richtung steckt in ihrem Gefälle
       if (uLampe > .001) {
         vec3 la = texture(uLampen, iu).rgb; float e = .006, m0 = hell(la), mx = hell(texture(uLampen, iu + vec2(e, 0.)).rgb) - m0, mz = hell(texture(uLampen, iu + vec2(0., e)).rgb) - m0;
@@ -124,7 +126,7 @@
         float c = cos(art.x), s = sin(art.x); int nr = int(art.z + .5); vec4 z = texelFetch(uFelder, ivec2(nr & 15, nr >> 4), 0);
         float u = z.b, a = pow(max(1. - u, 0.), 1.5), hoch = (1. + sin(u * 15.708) * .2 * a) * (1. - z.g * .96), quer = sin(u * 21.99) * .22 * a; gross = ort.w * (art.y < 0. ? uInsel.w : 1.) * (1. - z.g * .55) * (1. - smoothstep(.25, .75, textureLod(uBelegt, (ort.xz - uInsel.xy) / (2. * uInsel.z) + .5, 0.).r));
         vec3 q = position * vec3(gross, gross * hoch, gross); q = vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); q.x += q.y * quer; m3 = mat3(c, 0., -s, 0., 1., 0., s, 0., c);
-        o = vec4(q + ort.xyz, 1.); vFarbe.rgb *= abs(art.y); vFarbe.rgb = mix(vFarbe.rgb, vec3(hell0(vFarbe.rgb)) * vec3(.62, .5, .4), z.g * .8);
+        o = vec4(q + ort.xyz, 1.); vFarbe.rgb *= abs(art.y); vFarbe.rgb = mix(vFarbe.rgb, vec3(hell0(vFarbe.rgb)) * vec3(.13, .092, .058), z.g * .95); // zertreten und angekohlt
         vNormal = m3 * n;
       #else
         #ifdef INSTANZ
@@ -163,7 +165,7 @@
       if (lage > .5) { k = texture(uKacheln, vec3(vUv, lage)); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float nah = lupe(ux, uy);
         if (nah > 0.) k += (textureGrad(uKacheln, vec3(vUv * 5.7 + .31, FEIN[int(lage)]), ux * 5.7, uy * 5.7) - .5) * vec4(.6, .8, .8, .5) * nah;
         f.n = beule(f.g, (k.gb * 2. - 1.) * 1.5 * stark); f.farbe *= mix(1., k.r * 2., min(stark, 1.)); }
-      f.rau = clamp(vStoff.y + (k.a - .5) * .5, .05, 1.); f.metall = vStoff.z; f.durch = vStoff.w; f.ao = clamp(vFarbe.a, 0., 1.); f.glut = vExtra.y;
+      f.rau = clamp(vStoff.y + (k.a - .5) * .5, .05, 1.); f.metall = vStoff.z; f.durch = vStoff.w; f.ao = clamp(vFarbe.a, 0., 1.); f.glut = vExtra.y; f.flaum = lage == ${U.NR.fell}. ? .9 : lage == ${U.NR.wolle}. ? .8 : lage == ${U.NR.tuch}. ? .35 : 0.;
       vec4 ge = texture(uGelaende, inselUv(vWelt.xz)); f.hoch = vWelt.y - ge.r;
       float nass = smoothstep(.05, .0, vWelt.y - uMeer.x); f.farbe *= 1. - nass * .35; f.rau *= 1. - nass * .5;
       float fenster = step(.75, f.glut), feuer = f.glut * (1. - fenster); vec3 licht = f.farbe; if (fenster > .5) { f.farbe *= mix(.16, .5, uLampe); f.rau = .12; }

@@ -29,7 +29,7 @@
 
   class Bau {
     constructor(saat = 1) {
-      Object.assign(this, { p: [], n: [], f: [], s: [], e: [], u: [], i: [], keller: [], m: new T.Matrix4(), r: zufall(saat), schwankt: 0 });
+      Object.assign(this, { p: [], n: [], f: [], s: [], e: [], u: [], i: [], teile: [], offen: -1, straehnen: [], keller: [], m: new T.Matrix4(), r: zufall(saat), schwankt: 0 });
       this.mal('#999999');
     }
     get punkte() { return this.p.length / 3; }
@@ -43,17 +43,24 @@
     }
     /** Kinder in einer verschobenen Lage bauen */
     in(o, tu) { this.keller.push(this.m.clone()); this.m.multiply(this.lage(o)); tu(this); this.m.copy(this.keller.pop()); return this; }
+    /** Wie in(), nur bleibt das Gebaute ein eigenes Teil, das sich später bewegen lässt. Der Ursprung der Lage ist sein Gelenk */
+    teil(name, o, tu) {
+      const t = { name, ab: this.punkte, eltern: this.offen }; this.offen = this.teile.push(t) - 1;
+      this.in(o, () => { t.lage = this.m.clone(); tu(this); }); t.bis = this.punkte; this.offen = t.eltern; return this;
+    }
     lage(o = {}) {
       if (o.isMatrix4) return o; const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, reihe = 'XYZ' } = o; return LAGE.compose(ORT.set(x, y, z), DREH.setFromEuler(EUL.set(rx, ry, rz, reihe)), Array.isArray(s) ? MASS.set(...s) : MASS.set(s, s, s));
     }
     /** Rundliche Form anhängen, die Kachel liegt je Dreieck von der Seite auf, zu der es schaut. An den Nähten gibt es die
-        Ecken doppelt, sonst würde sie dort zerknittern. wohin: Richtungen für diese Wahl, sonst geglättete Normalen */
-    huelle(p, n, i, o, ton, wohin) {
+        Ecken doppelt, sonst würde sie dort zerknittern. wohin: Richtungen für diese Wahl, sonst geglättete Normalen.
+        strich: je Ecke die Richtung, in der das Haar liegt. Danach dreht sich die Kachel, in Schritten von 15 Grad */
+    huelle(p, n, i, o, ton, wohin, strich) {
       let w = wohin; if (!w) { w = n; for (let t = 0; t < 2; t++) { const m = new Float32Array(n.length); for (let k = 0; k < i.length; k += 3) for (let q = 0; q < 3; q++) { const s = w[i[k] * 3 + q] + w[i[k + 1] * 3 + q] + w[i[k + 2] * 3 + q]; for (let e = 0; e < 3; e++) m[i[k + e] * 3 + q] += s; } w = m; } }
       const neu = new Map(), P = [], N = [], V = [], C = [], I = [];
       for (let k = 0; k < i.length; k += 3) {
         const [a, b, c] = [0, 1, 2].map((q) => Math.abs(w[i[k] * 3 + q] + w[i[k + 1] * 3 + q] + w[i[k + 2] * 3 + q])), achse = a > b && a > c ? 0 : b > c ? 1 : 2;
-        for (let e = 0; e < 3; e++) { const j = i[k + e], name = j * 3 + achse; let q = neu.get(name); if (q === undefined) { neu.set(name, (q = P.length / 3)); const x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2]; P.push(x, y, z); N.push(n[j * 3], n[j * 3 + 1], n[j * 3 + 2]); V.push(achse ? x : z, achse === 1 ? z : y); if (ton) C.push(ton[j * 3], ton[j * 3 + 1], ton[j * 3 + 2]); } I.push(q); }
+        let dreh = 0; if (strich) { const [x, y, z] = [0, 1, 2].map((q) => strich[i[k] * 3 + q] + strich[i[k + 1] * 3 + q] + strich[i[k + 2] * 3 + q]); dreh = (Math.round((Math.atan2(achse === 1 ? z : y, achse ? x : z) * 12) / Math.PI) + 24) % 12; }
+        for (let e = 0; e < 3; e++) { const j = i[k + e], name = (j * 3 + achse) * 12 + dreh; let q = neu.get(name); if (q === undefined) { neu.set(name, (q = P.length / 3)); const x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2], u = achse ? x : z, v = achse === 1 ? z : y, co = Math.cos((dreh * Math.PI) / 12), si = Math.sin((dreh * Math.PI) / 12); P.push(x, y, z); N.push(n[j * 3], n[j * 3 + 1], n[j * 3 + 2]); V.push(u * co + v * si, v * co - u * si); if (ton) C.push(ton[j * 3], ton[j * 3 + 1], ton[j * 3 + 2]); } I.push(q); }
       }
       return this.roh(P, N, V, I, o, ton && C);
     }
@@ -180,9 +187,28 @@
       g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.BufferAttribute(n, 4, true));
       g.setAttribute('farbe', byte(this.f)); g.setAttribute('stoff', new T.BufferAttribute(new Uint8Array(kl(this.s).buffer), 4, true)); g.setAttribute('extra', byte(this.e)); g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2));
       g.setIndex(z > 65535 ? new T.Uint32BufferAttribute(this.i, 1) : new T.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+      if (this.straehnen.length) { g.userData.straehnen = this.straehnen; g.userData.locken = this.straehnen.reduce((s, x) => s + (x.teil < 0 ? x.n : 0), 0); }
       return g;
     }
   }
+
+  /** Fertiges, gebackenes Netz in seine beweglichen Teile trennen. So behalten Achseln und Hüften ihre weichen Schatten.
+      Die Teile hängen als Kinder am ersten Netz und kennen ihre Ruhelage: userData.ruhe = { o: Ort, r: Drehung, s: Größe } */
+  const zerlege = (geo, teile, stoff) => {
+    const z = geo.attributes.position.count, wem = new Int16Array(z).fill(-1), stelle = new Uint32Array(z), ecken = geo.index.array; teile.forEach((t, k) => wem.fill(k, t.ab, t.bis));
+    const netz = (k) => {
+      const wer = [], i = []; for (let a = 0; a < z; a++) if (wem[a] === k) stelle[a] = wer.push(a) - 1; for (let a = 0; a < ecken.length; a += 3) if (wem[ecken[a]] === k) i.push(stelle[ecken[a]], stelle[ecken[a + 1]], stelle[ecken[a + 2]]);
+      const g = new T.BufferGeometry(); for (const [name, { array, itemSize: n, normalized }] of Object.entries(geo.attributes)) { const l = new array.constructor(wer.length * n); wer.forEach((a, q) => { for (let e = 0; e < n; e++) l[q * n + e] = array[a * n + e]; }); g.setAttribute(name, new T.BufferAttribute(l, n, normalized)); }
+      g.setIndex(wer.length > 65535 ? new T.Uint32BufferAttribute(i, 1) : new T.Uint16BufferAttribute(i, 1)); g.userData.locken = (geo.userData.straehnen || []).reduce((s, x) => s + (x.teil === k ? x.n : 0), 0); return new T.Mesh(g, stoff);
+    };
+    const erstes = netz(-1), netze = teile.map((t, k) => {
+      const m = netz(k), weg = t.lage.clone().invert(), oben = teile[t.eltern]; m.geometry.attributes.position.applyMatrix4(weg);
+      const e = t.lage.elements, l = Math.hypot(e[0], e[1], e[2]), n = m.geometry.attributes.normal.array; for (let a = 0; a < n.length; a += 4) { const [x, y, q] = [n[a], n[a + 1], n[a + 2]]; for (let c = 0; c < 3; c++) n[a + c] = Math.round((x * e[c * 4] + y * e[c * 4 + 1] + q * e[c * 4 + 2]) / l); }
+      m.name = t.name; m.rotation.order = 'YXZ'; (oben ? oben.lage.clone().invert().multiply(t.lage) : t.lage).decompose(m.position, m.quaternion, m.scale);
+      m.userData.ruhe = { o: m.position.toArray(), r: m.rotation.toArray().slice(0, 3), s: m.scale.y }; m.userData.regt = m.geometry.userData.teil = true; return m;
+    });
+    netze.forEach((m, k) => (netze[teile[k].eltern] || erstes).add(m)); return erstes;
+  };
 
   /* ---------- alte Modelle übernehmen ---------- */
   const raten = (f, m) => {
@@ -209,7 +235,7 @@
   /* ---------- Wie viel Himmel sieht jeder Punkt? ---------- */
   let ofen = null;
   const N = 256;
-  const backe = (r, geo, { boden = null, richtungen = U.guete.richtungen, kraft = 1 } = {}) => {
+  const backe = (r, geo, { boden = null, richtungen = U.guete.richtungen, kraft = 1, zerlegt = false } = {}) => {
     const z = geo.attributes.position.count, hoch = Math.ceil(z / N); if (!z) return geo;
     ofen ||= (() => {
       const tiefe = new T.WebGLRenderTarget(384, 384, { depthTexture: new T.DepthTexture(384, 384, T.UnsignedIntType), minFilter: T.NearestFilter, magFilter: T.NearestFilter });
@@ -242,9 +268,10 @@
     }
     o.lies.uniforms.uSumme.value = summe.texture; U.male(r, o.lies, bild); const aus = new Uint8Array(N * hoch * 4); r.readRenderTargetPixels(bild, 0, 0, N, hoch, aus);
     const f = geo.attributes.farbe.array; for (let i = 0; i < z; i++) f[i * 4 + 3] = 255 * (1 - kraft + kraft * (aus[i * 4] / 255));
-    geo.attributes.farbe.needsUpdate = true; r.autoClear = alt; r.setClearAlpha(frei); r.setRenderTarget(null); if (g !== geo) g.dispose(); pg.deleteAttribute('position'); pg.deleteAttribute('normal'); pg.dispose();
+    for (const { von, bis } of geo.userData.straehnen || []) for (let i = von; i < bis; i++) f[i * 4 + 3] = 255 - (255 - f[i * 4 + 3]) * 0.55; // unter den Locken nicht zu dunkel, aus der Ferne fehlen die meisten
+    geo.attributes.farbe.needsUpdate = true; r.autoClear = alt; r.setClearAlpha(frei); r.setRenderTarget(null); if (g !== geo) g.dispose(); if (zerlegt) geo.dispose(); else { pg.deleteAttribute('position'); pg.deleteAttribute('normal'); } pg.dispose(); // wird es noch zerlegt, braucht die Grafikkarte das Ganze nicht mehr
     return geo;
   };
 
-  Object.assign(U, { Bau, uebernimm, backe, farbton: farbe });
+  Object.assign(U, { Bau, uebernimm, backe, zerlege, farbton: farbe });
 })();
