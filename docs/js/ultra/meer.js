@@ -74,9 +74,17 @@
   const BILD = `${KOPF}${WERTE}${LICHT}
     uniform sampler2D uBild, uTiefe, uWellen, uKraeusel, uRinge, uSpiegel; uniform vec4 uMass; uniform mat4 uZurueck, uVor, uSpiegelVor; uniform float uSpiegelt; in vec3 vWelt; in float vHoch; out vec4 aus;
     ${BRANDUNG}
+    const ivec2 NEBEN[8] = ivec2[8](ivec2(0, 1), ivec2(0, -1), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 2), ivec2(0, -2), ivec2(2, 0), ivec2(-2, 0));
     vec3 welt(vec2 u, float z) { vec4 q = uZurueck * vec4(vec3(u, z) * 2. - 1., 1.); return q.xyz / q.w; }
     void main() {
-      vec2 u = gl_FragCoord.xy * uMass.xy; float z0 = texelFetch(uTiefe, ivec2(gl_FragCoord.xy), 0).r; if (gl_FragCoord.z > z0) discard;
+      ivec2 hier = ivec2(gl_FragCoord.xy); vec2 u = gl_FragCoord.xy * uMass.xy; float z0 = texelFetch(uTiefe, hier, 0).r; bool vorn = gl_FragCoord.z > z0; vec3 tr = uTruebe * (uLicht * max(uRichtung.y, .05) * .45 + uSH[0] * 1.2);
+      // Ränder von allem, was vor dem Wasser steht: Der vierte Kanal verrät, wie viele der vier Proben darüber liegen. Nur der Rest des Bildpunkts wird zu Wasser, sein Grund kommt von nebenan
+      vec4 eigen = texelFetch(uBild, hier, 0); vec3 grund = stauche(tr); float deckt = eigen.a > .755 ? 0. : ceil(eigen.a * 4. - .02) * .25, ueber = -1., ab = 0.;
+      if (deckt > 0. && z0 < 1.) { vec3 o = welt(u, z0); ueber = o.y - uMeer.x; if (vorn) ab = length(o - cameraPosition) + .12; else if (ueber > -.015) deckt = 0.; }
+      if (vorn && deckt == 0.) discard;
+      if (deckt > 0.) { bool da = false;
+        for (int i = 0; i < 8 && !da; i++) { ivec2 q = clamp(hier + NEBEN[i], ivec2(0), ivec2(uMass.zw) - 1); vec4 c = texelFetch(uBild, q, 0); if (c.a > .01) continue; float z = texelFetch(uTiefe, q, 0).r; vec2 k = (vec2(q) + .5) * uMass.xy; if (z < 1.) { vec3 o = welt(k, z); if (o.y > uMeer.x - .012 || length(o - cameraPosition) < ab) continue; } u = k; z0 = z; grund = c.rgb; da = true; }
+        if (vorn && !da) { if (ueber < .03) discard; z0 = 1.; } }
       vec3 p = vWelt, v = cameraPosition - p; float weg = length(v); v /= weg; vec2 iu = inselUv(p.xz), q = abs(iu - .5); float innen = smoothstep(.5, .46, max(q.x, q.y)); vec4 ge = texture(uGelaende, iu); float d = mix(9., ge.g, innen);
       vec4 w1 = texture(uWellen, p.xz / ${GROSS.toFixed(3)}), w2 = texture(uKraeusel, p.xz / ${KLEIN.toFixed(4)}), w3 = texture(uKraeusel, (p.zx * vec2(1., -1.) + 1.7) / ${(KLEIN * 0.31).toFixed(4)});
       float ruhig = smoothstep(.45, 1.6, d), fern = exp(-weg * .012); vec2 ne = w1.xy * mix(.16, 1., ruhig) + (w2.xy * mix(.32, .85, ruhig) + w3.xy * .34) * fern;
@@ -85,7 +93,7 @@
       // Brechung: Bild des Grundes verschieben, aber nichts vom Land hereinziehen
       vec3 p0 = z0 < 1. ? welt(u, z0) : p - v * 3.; float dick = length(p0 - p); vec3 kn = p0 + (refract(-v, n, .75) - refract(-v, vec3(0., 1., 0.), .75)) * min(dick, 1.1) * .92; vec4 s = uVor * vec4(kn, 1.); vec2 u2 = s.xy / s.w * .5 + .5; u2 = mix(u, clamp(u2, .001, .999), smoothstep(0., .03, dick));
       float z2 = textureLod(uTiefe, u2, 0.).r; if (welt(u2, z2).y > p.y + .004) { u2 = u; z2 = z0; }
-      float weg2 = 3.2; vec3 tr = uTruebe * (uLicht * max(uRichtung.y, .05) * .45 + uSH[0] * 1.2); vec2 ax = dFdx(u2), ay = dFdy(u2); float al = min(1., 6. * uMass.y / max(max(length(ax), length(ay)), 1e-6)); ax *= al; ay *= al; // vier Blicke statt eines, sonst zerfallen die Lichtlinien auf dem Grund in Punkte
+      vec2 ax = dFdx(u2), ay = dFdy(u2); float al = min(1., 6. * uMass.y / max(max(length(ax), length(ay)), 1e-6)); ax *= al; ay *= al; // vier Blicke statt eines, sonst zerfallen die Lichtlinien auf dem Grund in Punkte
       vec3 c = z2 >= 1. ? tr : dehne((textureLod(uBild, u2 + ax * .375 + ay * .125, 0.).rgb + textureLod(uBild, u2 - ax * .125 + ay * .375, 0.).rgb + textureLod(uBild, u2 + ax * .125 - ay * .375, 0.).rgb + textureLod(uBild, u2 - ax * .375 - ay * .125, 0.).rgb) * .25);
       float sch = schatten(p, vec3(0., 1., 0.));
       // Licht, das durch die Kämme schimmert
@@ -105,7 +113,7 @@
       schaum = clamp(schaum, 0., 1.) * rand; vec3 weiss = vec3(.86, .93, .94) * (uLicht * sch * max(uRichtung.y, .1) * .82 + streulicht(vec3(0., 1., 0.)));
       if (uLampe > .001) { vec3 la = texture(uLampen, iu).rgb * uLampe * innen; weiss += la * .8; c += la * (.05 + fre * 1.6 + max(ne.x + ne.y, 0.) * .5); }
       c = mix(c, weiss, schaum * .93);
-      c = mix(c, uDunst.rgb, 1. - exp(-max(weg - uMeer.w, 0.) * uDunst.w)); aus = vec4(stauche(max(c, 0.)), 0.);
+      c = mix(c, uDunst.rgb, 1. - exp(-max(weg - uMeer.w, 0.) * uDunst.w)); c = stauche(max(c, 0.)); if (deckt > 0.) c = max(eigen.rgb + (1. - deckt) * (c - grund), 0.); aus = vec4(c, 0.);
     }`;
   /** Oberfläche: feines Gitter rund um die Insel, das bis zum Horizont immer gröber wird */
   const oberflaeche = (see) => {

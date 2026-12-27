@@ -25,6 +25,11 @@
       c = mix(uGrund, c, smoothstep(-u, u, h)); float s = max(dot(r, uRichtung), 0.);
       return c + uGlut * (pow(s, mix(90., 5., rau)) * mix(.9, .12, rau) + pow(s, 6.) * .12) * smoothstep(-.12, .1, h); }`;
 
+  /** Ganz nah am Boden oder an einer Mauer reicht eine Kachel nicht mehr aus. Dann legt sich eine viel feinere darüber: welche, steht je Lage in FEIN */
+  const feiner = { mauer: 'fels', putz: 'sand', ziegel: 'sand', tuch: 'fell', lehm: 'sand', duene: 'sand', weg: 'sand', kies: 'fels', pflaster: 'fels', wolle: 'fell' };
+  const LUPE = `const float FEIN[${U.LAGEN.length}] = float[](${U.LAGEN.map((n) => U.NR[feiner[n] || n].toFixed(1)).join(', ')});
+    float lupe(vec2 a, vec2 b) { return smoothstep(1., .3, sqrt(max(dot(a, a), dot(b, b))) * float(textureSize(uKacheln, 0).x)); }`; // 0: ein Kachelpunkt je Bildpunkt, 1: über drei Bildpunkte gestreckt
+
   const LICHT = `
     const vec2 P12[12] = vec2[12](${scheibe(12)});
     const vec2 P32[32] = vec2[32](${scheibe(32, [31, 30, 29, 28, 27, 2, 8, 16])}); // vorn fünf Punkte am Rand und drei in der Mitte
@@ -71,8 +76,9 @@
       vec3 c = matt * sonne * dif;
       // Licht, das von hinten durch Blatt, Halm oder Segel scheint
       if (f.durch > .02) { float ge = clamp(-dot(v, l) * .5 + .5, 0., 1.); c += matt * (f.farbe * .7 + .3) * sonne * f.durch * (.22 + .9 * ge * ge * ge) * smoothstep(.55, -.6, nl); }
-      // Glanzlicht
-      vec3 h = normalize(v + l); float nh = clamp(dot(f.n, h), 0., 1.), lh = clamp(dot(l, h), 0., 1.), a = max(f.rau * f.rau, .015), a2 = a * a, q = nh * nh * (a2 - 1.) + 1.;
+      // Glanzlicht. Dreht sich die Fläche innerhalb eines Bildpunkts, wird es breiter und schwächer, sonst funkeln dünne Masten und ferne Kanten
+      vec3 nx = dFdx(f.n), ny = dFdy(f.n); float streuung = min(.5 * (dot(nx, nx) + dot(ny, ny)), .18);
+      vec3 h = normalize(v + l); float nh = clamp(dot(f.n, h), 0., 1.), lh = clamp(dot(l, h), 0., 1.), a = max(f.rau * f.rau, .015), a2 = min(a * a + streuung, 1.), q = nh * nh * (a2 - 1.) + 1.;
       float ver = a2 / (q * q), geo = .5 / mix(2. * max(nl, .0) * nv + .001, max(nl, 0.) + nv, a); vec3 fr = glanz + (1. - glanz) * blende(lh);
       c += sonne * fr * min(ver * geo, 60.) * max(nl, 0.) * smoothstep(-.02, .12, gl);
       // Himmel und Umgebung. In Ecken wird es dunkler, aber farbig, weil sich die Flächen gegenseitig anleuchten
@@ -89,10 +95,11 @@
       float anteil = hell(umg) / max(hell(umg + c), 1e-4); c += umg;
       if (tief > 0.) { // über dem Meeresgrund liegt Wasser: Rot verschwindet zuerst
         float vy = sqrt(1. - (1. - v.y * v.y) * .565), weg = tief / max(vy, .35) + tief * .9; vec3 durch = exp(-uSchluck * weg);
-        vec3 tr = uTruebe * (uLicht * max(l.y, .05) * .45 + uSH[0] * 1.2); c = c * durch + tr * (1. - exp(-uSchluck.bbb * 1.25 * weg)); anteil *= .4;
+        vec3 tr = uTruebe * (uLicht * max(l.y, .05) * .45 + uSH[0] * 1.2); c = c * durch + tr * (1. - exp(-uSchluck.bbb * 1.25 * weg));
       }
       float d = length(cameraPosition - p), nebel = 1. - exp(-max(d - uMeer.w, 0.) * uDunst.w); c = mix(c, uDunst.rgb, nebel);
-      return vec4(c, max(clamp(anteil, 0., 1.), uMeer.y)); }`;
+      // Vierter Kanal: 0 unter Wasser, darüber .76 und mehr, je nach Anteil des Umgebungslichts. Bei vier Proben je Bildpunkt lässt sich daran abzählen, wie viele davon über dem Wasser liegen
+      return vec4(c, max(tief > 0. ? 0. : .76 + .24 * clamp(anteil, 0., 1.), uMeer.y)); }`;
 
   /* ---------- Ecken: gemeinsam für Farbe und Schattenwurf ---------- */
   const ECKE = `precision highp float; precision highp int; precision highp sampler2D;
@@ -104,7 +111,7 @@
     in vec4 ort, art; uniform sampler2D uBelegt; uniform vec4 uInsel;
     #endif
     uniform mat4 modelMatrix, viewMatrix, projectionMatrix; uniform float uUhr; uniform sampler2D uRausch, uFelder;
-    out vec3 vWelt, vNormal; out vec4 vFarbe; flat out vec4 vStoff, vExtra; out vec2 vUv;
+    centroid out vec3 vWelt, vNormal; centroid out vec4 vFarbe; flat out vec4 vStoff, vExtra; out vec2 vUv; // centroid: an Kanten sonst Werte von außerhalb des Dreiecks
     vec3 linear3(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
     ${WIND}
     void main() {
@@ -115,9 +122,9 @@
       vFarbe = vec4(linear3(farbe.rgb), farbe.a); vStoff = stoff; vExtra = extra; vUv = uv; float gross = 1.; mat3 m3; vec4 o;
       #ifdef STREU
         float c = cos(art.x), s = sin(art.x); int nr = int(art.z + .5); vec4 z = texelFetch(uFelder, ivec2(nr & 15, nr >> 4), 0);
-        float u = z.b, a = pow(max(1. - u, 0.), 1.5), hoch = (1. + sin(u * 15.708) * .2 * a) * (1. - z.g * .96), quer = sin(u * 21.99) * .22 * a; gross = ort.w * (1. - z.g * .55) * (1. - smoothstep(.25, .75, textureLod(uBelegt, (ort.xz - uInsel.xy) / (2. * uInsel.z) + .5, 0.).r));
+        float u = z.b, a = pow(max(1. - u, 0.), 1.5), hoch = (1. + sin(u * 15.708) * .2 * a) * (1. - z.g * .96), quer = sin(u * 21.99) * .22 * a; gross = ort.w * (art.y < 0. ? uInsel.w : 1.) * (1. - z.g * .55) * (1. - smoothstep(.25, .75, textureLod(uBelegt, (ort.xz - uInsel.xy) / (2. * uInsel.z) + .5, 0.).r));
         vec3 q = position * vec3(gross, gross * hoch, gross); q = vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); q.x += q.y * quer; m3 = mat3(c, 0., -s, 0., 1., 0., s, 0., c);
-        o = vec4(q + ort.xyz, 1.); vFarbe.rgb *= art.y; vFarbe.rgb = mix(vFarbe.rgb, vec3(hell0(vFarbe.rgb)) * vec3(.62, .5, .4), z.g * .8);
+        o = vec4(q + ort.xyz, 1.); vFarbe.rgb *= abs(art.y); vFarbe.rgb = mix(vFarbe.rgb, vec3(hell0(vFarbe.rgb)) * vec3(.62, .5, .4), z.g * .8);
         vNormal = m3 * n;
       #else
         #ifdef INSTANZ
@@ -134,8 +141,8 @@
       #endif
     }`.replace('void main() {', 'float hell0(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }\n    void main() {');
 
-  const MODELL = `${KOPF}${WERTE}${LICHT}
-    in vec3 vWelt, vNormal; in vec4 vFarbe; flat in vec4 vStoff, vExtra; in vec2 vUv; out vec4 aus;
+  const MODELL = `${KOPF}${WERTE}${LUPE}${LICHT}
+    centroid in vec3 vWelt, vNormal; centroid in vec4 vFarbe; flat in vec4 vStoff, vExtra; in vec2 vUv; out vec4 aus;
     #ifdef KARTE
     uniform sampler2D uKarte; uniform float uSchein;
     #endif
@@ -153,13 +160,15 @@
       #else
       f.farbe = grund;
       #endif
-      if (lage > .5) { k = texture(uKacheln, vec3(vUv, lage)); f.n = beule(f.g, (k.gb * 2. - 1.) * 1.5 * stark); f.farbe *= mix(1., k.r * 2., min(stark, 1.)); }
+      if (lage > .5) { k = texture(uKacheln, vec3(vUv, lage)); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float nah = lupe(ux, uy);
+        if (nah > 0.) k += (textureGrad(uKacheln, vec3(vUv * 5.7 + .31, FEIN[int(lage)]), ux * 5.7, uy * 5.7) - .5) * vec4(.6, .8, .8, .5) * nah;
+        f.n = beule(f.g, (k.gb * 2. - 1.) * 1.5 * stark); f.farbe *= mix(1., k.r * 2., min(stark, 1.)); }
       f.rau = clamp(vStoff.y + (k.a - .5) * .5, .05, 1.); f.metall = vStoff.z; f.durch = vStoff.w; f.ao = clamp(vFarbe.a, 0., 1.); f.glut = vExtra.y;
       vec4 ge = texture(uGelaende, inselUv(vWelt.xz)); f.hoch = vWelt.y - ge.r;
       float nass = smoothstep(.05, .0, vWelt.y - uMeer.x); f.farbe *= 1. - nass * .35; f.rau *= 1. - nass * .5;
       float fenster = step(.75, f.glut), feuer = f.glut * (1. - fenster); vec3 licht = f.farbe; if (fenster > .5) { f.farbe *= mix(.16, .5, uLampe); f.rau = .12; }
       aus = beleuchte(f, vWelt);
-      if (f.glut > .01) { float fl = .82 + .18 * sin(uUhr * 7. + vExtra.w * 90.) * sin(uUhr * 3.1 + vExtra.w * 40.); vec3 gl = licht * (fenster * uLampe * 4.6 * step(.12, vExtra.w) + feuer * 7. * fl); aus.rgb += gl; aus.a = max(aus.a * (1. - min(1., hell(gl))), uMeer.y); }
+      if (f.glut > .01) { float fl = .82 + .18 * sin(uUhr * 7. + vExtra.w * 90.) * sin(uUhr * 3.1 + vExtra.w * 40.); vec3 gl = licht * (fenster * uLampe * 4.6 * step(.12, vExtra.w) + feuer * 7. * fl); aus.rgb += gl; aus.a = max(mix(aus.a, min(aus.a, .76), min(1., hell(gl))), uMeer.y); }
       #ifdef KARTE
       aus.rgb = mix(aus.rgb, f.farbe * .82, uSchein * uNacht);
       #endif
@@ -179,5 +188,5 @@
   const mitBild = (bild, { schein = 0, side, instanz = true, fahne } = {}) => paar({ KARTE: 1, ...(instanz && { INSTANZ: 1 }), ...(fahne && { FAHNE: 1 }) }, { uniforms: { uKarte: { value: bild }, uSchein: { value: schein } }, side });
 
   Object.defineProperty(stoffe, 'geist', { get: () => (U.geistStoff ||= geist()) });
-  Object.assign(U, { WERTE, WIND, HIMMEL, LICHT, ECKE, TIEFE, roh, paar, stoffe, mitBild });
+  Object.assign(U, { WERTE, WIND, HIMMEL, LUPE, LICHT, ECKE, TIEFE, roh, paar, stoffe, mitBild });
 })();

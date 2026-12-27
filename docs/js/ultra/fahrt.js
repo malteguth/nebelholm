@@ -46,11 +46,13 @@
       const s = this.blick, { kam } = b, q = Math.sin(s.kipp) * s.ab; kam.position.set(s.x + Math.sin(s.dreh) * q, s.y + Math.cos(s.kipp) * s.ab, s.z + Math.cos(s.dreh) * q);
       if (s.kipp < 0.1) kam.up.set(-Math.sin(s.dreh), 0.001, -Math.cos(s.dreh)); else kam.up.set(0, 1, 0);
       kam.lookAt(s.x, s.y, s.z); kam.fov = s.fov; kam.near = klemme(s.ab * 0.1, 0.03, 0.3); kam.far = Math.max(230, s.ab * 4); kam.updateProjectionMatrix(); kam.updateMatrixWorld();
-      const da = 1 - (s.ohne || 0); for (const g of [...b.zahlen.values(), ...b.schilder]) { g.rotation.y = s.dreh; const m = (g.userData.mass ??= b.schilder.includes(g) ? g.scale.x : 1.16); if (this.ohne || da < 1) { g.visible = da > 0.02; g.scale.setScalar(m * Math.max(0.02, da)); } } if ((da < 0.5) !== !!this.karg) { this.karg = da < 0.5; this.welt.kartenNeu = true; } this.ohne = da < 1;
+      const da = 1 - (s.ohne || 0); for (const g of [...b.zahlen.values(), ...b.schilder]) { g.rotation.y = s.dreh; const m = (g.userData.mass ??= b.schilder.includes(g) ? g.scale.x : 1.16); if (this.ohne || da < 1) { g.visible = da > 0.02; g.scale.setScalar(m * Math.max(0.02, da)); } } w.uInsel.value.w = 1 - sanft(da * 2 - 0.2); if ((da < 0.1) !== !!this.karg) this.raeume(b, da < 0.1); this.ohne = da < 1;
       const { bild } = this.welt; bild.linse = s.linse || 0; bild.schaerfe = s.scharf || s.ab;
     }
+    /** Zahlen und Tafeln sind weg oder wieder da: Unter ihnen wächst dann alles weiter, Korn wirft dort auch Schatten */
+    raeume(b, karg) { this.karg = karg; this.welt.kartenNeu = b.schattenNeu = true; for (const m of this.welt.gruen) if (m.userData.scheibe === 2) m.castShadow = karg; }
     /** zurück an das Brett */
-    gibFrei(b) { if (this.ohne) { for (const g of [...b.zahlen.values(), ...b.schilder]) { g.visible = true; g.scale.setScalar(g.userData.mass || 1); } this.ohne = this.karg = false; this.welt.kartenNeu = true; b.schattenNeu = true; } this.blick = null; U.festeUhr = null; b.kam.fov = 30; this.welt.bild.linse = 0; b.ansicht({}); b.nacht = null; b.tageszeit(b.meer.uhr); b.male(); }
+    gibFrei(b) { if (this.ohne) { for (const g of [...b.zahlen.values(), ...b.schilder]) { g.visible = true; g.scale.setScalar(g.userData.mass || 1); } this.ohne = false; w.uInsel.value.w = 0; this.raeume(b, false); } this.blick = null; U.festeUhr = null; b.kam.fov = 30; this.welt.bild.linse = 0; b.ansicht({}); b.nacht = null; b.tageszeit(b.meer.uhr); b.male(); }
     /** jedes Bild einmal, noch bevor gezeichnet wird */
     schritt(b, dt) {
       const l = this.lauf;
@@ -111,7 +113,7 @@
     /** Rundflug durch einen ganzen Tag, jede Partie und jeder Aufruf etwas anders */
     drehbuch(b) {
       this.lies(); const o = this.orte(b), { m } = o, l = [], p = v3(), mitte = Math.max(b.halb.x, b.halb.z), welt = (g, dy = 0) => () => { g.getWorldPosition(p); return [p.x, p.y + dy, p.z]; }, fest = (q, dy) => () => [q[0], q[1] + dy, q[2]];
-      const s = b.schiff; l.push(this.bogen({ um: () => [s.position.x, 0.24, s.position.z], von: 'aussen', weite: 1.7, innen: 1.2, licht: -0.6, r: [2.5, 1.75], h: [0.16, 0.42], bogen: 0.5, fov: [38, 34], uhr: [389, 398], dauer: 8.5, auf: 1.4, zu: 0.45, titel: true }));
+      const s = b.schiff; l.push(this.bogen({ um: () => [s.position.x, 0.24, s.position.z], von: 'aussen', weite: 1.7, innen: 1.2, licht: -0.6, r: [2.65, 2.05], h: [0.16, 0.42], bogen: 0.5, fov: [38, 34], uhr: [389, 398], dauer: 8.5, auf: 1.4, zu: 0.45, titel: true }));
       if (o.hafen) { const q = o.hafen, y = 0.2; l.push(this.bogen({ um: () => [q.x - q.dx * 0.3, y, q.z - q.dz * 0.3], von: 'aussen', weite: 2.2, innen: 0.9, r: [1.75, 1.3], h: [0.3, 0.44], bogen: 0.7, fov: [34, 34], uhr: [408, 414], dauer: 5.6, auf: 0.4, zu: 0.4 })); }
       // eins der drei Tiere, die sich am freiesten zeigen
       const tiere = (b.schafe || []).map(({ g }) => { const [x, , z] = welt(g)(); return { g, x, z }; }), freie = tiere.map(({ g }) => this.bogen({ um: welt(g, 0.13), gesicht: g.rotation.y, andere: tiere.filter((t) => t.g !== g).map((t) => [t.x, t.z]), r: [1.3, 1.05], h: [0.5, 0.42], scharf: 0.06, bogen: 0.75, licht: -0.45, fov: [30, 30], linse: 0.013, uhr: [18, 24], dauer: 5.8, auf: 0.4, zu: 0.4 }));
@@ -177,7 +179,7 @@
       });
       const los = (ev) => { if (!finger.delete(ev.pointerId)) return; if (ev.type === 'pointerup' && start && start.weg < 7 && !start.rechts) this.stelleScharf(b, f, ev.clientX, ev.clientY); start = null; zwei = null; };
       an('pointerup', los); an('pointercancel', los); an('wheel', (ev) => { ev.preventDefault(); naeher(Math.exp(ev.deltaY * 0.0013)); b.male(); }, { passive: false });
-      addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); this.verlasse(b); } if (ev.key === 'h' && tafel.contains(this.feld)) tafel.classList.toggle('leer'); }, { signal: ac.signal });
+      addEventListener('keydown', (ev) => { if (document.querySelector('dialog[open]')) return; if (ev.key === 'Escape') { ev.preventDefault(); this.verlasse(b); } if (ev.key === 'h' && tafel.contains(this.feld)) tafel.classList.toggle('leer'); }, { signal: ac.signal });
     }
     fotoschritt(b, dt) {
       const { soll: s, ist: i } = this.foto, f = this.foto, k = 1 - Math.exp(-dt * 11), g = this.welt.gel; s.y = Math.max(MEER, g.hoehe(s.x, s.z)) + 0.1;

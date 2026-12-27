@@ -5,7 +5,7 @@
 (() => {
   const T = globalThis.THREE, B = globalThis.NH3D, U = B?.ultra;
   if (!U) return;
-  const { werte: w, Bau, stoffe, v3, klemme } = U, H = B.H, MEER = U.MEER, EBENE = 1, merk = globalThis.NH?.ui?.merk || { lies: (_, s) => s, schreib() {} };
+  const { werte: w, Bau, stoffe, v3, klemme } = U, H = B.H, MEER = U.MEER, EBENE = 1, TAU = 2 * Math.PI, merk = globalThis.NH?.ui?.merk || { lies: (_, s) => s, schreib() {} };
   const LEBT = /^(schaf|windrad|reiter|bein|karren|radachse|kogge|moewe|fluegel|wal|fontaene|ruder)/;
   const plaene = (U.plaene ||= {}), sicht = new T.Frustum(), sichtMatrix = new T.Matrix4();
 
@@ -31,15 +31,31 @@
       const k = 'viele-' + name; let geo = this.lager.get(k);
       if (!geo) { const [, key, rest] = name.match(/^([a-zA-Z]+)(.*)$/), plan = plaene[key]; geo = plan ? plan(rest.replace(/^-/, ''), this) : U.uebernimm(B.teile.gruppe(bau())); if (geo instanceof Bau) geo = geo.fertig(); U.backe(this.r, geo, { boden: 0 }); this.lager.set(k, geo); }
       const g = new T.Group(), n = new T.InstancedMesh(geo, stoffe.modell, max); n.frustumCulled = false; n.count = 0; n.castShadow = schatten; n.userData.lebt = name.startsWith('mensch'); g.add(n); this.neueWerfer.push(n);
-      g.userData.setze = (l) => { n.count = Math.min(max, l.length); for (let i = 0; i < n.count; i++) n.setMatrixAt(i, l[i]); n.instanceMatrix.needsUpdate = true; };
+      const rueckt = name === 'garten' ? 0.46 : name.startsWith('marktstand') ? 0.4 : 0;
+      g.userData.setze = (l) => {
+        if (n.userData.lebt) this.raeumeWeg();
+        n.count = Math.min(max, l.length); for (let i = 0; i < n.count; i++) n.setMatrixAt(i, rueckt ? this.rueckeBeiseite(l[i], rueckt) : l[i]); n.instanceMatrix.needsUpdate = true;
+        if (rueckt) { const s = l.slice(0, n.count).map(({ elements: e }) => [e[12], e[14]]); if (String(this.beete.get(name) || '') !== String(s)) { this.beete.set(name, s); this.kartenNeu = true; } }
+      };
       return g;
+    }
+    /** Am Hafen führt ein Bohlenweg vom Ort zum Steg. Was ihm im Weg steht, wird um den Ort herum gedreht. frei: Abstand zum Weg im Bogenmaß */
+    ausweichen(ort, w, frei) { const d = w - ort.w - TAU * Math.round((w - ort.w) / TAU); return Math.abs(d) < frei ? (d < 0 ? -frei : frei) - d : 0; }
+    rueckeBeiseite(m, frei) {
+      const e = m.elements, x = e[12], z = e[14], o = this.bohlen.find((q) => Math.hypot(q.x - x, q.z - z) < 0.6), w = o && Math.atan2(z - o.z, x - o.x), d = o ? this.ausweichen(o, w, frei) : 0; if (!d) return m;
+      const r = Math.hypot(x - o.x, z - o.z), X = o.x + Math.cos(w + d) * r, Z = o.z + Math.sin(w + d) * r; return m.premultiply(new T.Matrix4().makeRotationY(-d)).setPosition(X, this.gel.hoehe(X, Z) - 0.012, Z);
+    }
+    /** Bewohner gehen neben dem Bohlenweg auf und ab statt durch ihn hindurch */
+    raeumeWeg() {
+      let neu = false; for (const e of this.brett.bewohner) { if (e.geprueft) continue; e.geprueft = true; const o = this.bohlen.find((q) => Math.hypot(q.x - e.x, q.z - e.z) < 0.01), d = o ? this.ausweichen(o, e.w, 0.5) : 0; if (d) { e.w += d; e.weit = 0.28; neu = true; } }
+      if (neu) queueMicrotask(() => this.brett.wandle(0)); // sobald alle drei Trachten ihre alten Plätze eingetragen haben
     }
     /* ---------- Aufbau ---------- */
     baue(b, s, t, land, insel) {
-      this.entsorge(); this.insel = insel;
+      this.entsorge(); this.insel = insel; this.beete = new Map();
       this.brett = b; const felder = s.karte.felder, art = (i) => felder[i].land, spiegel = (i) => (i * 7 + 3) % 5 > 2; this.neueWerfer = [];
       const haefen = (s.karte.haefen || []).map((hf) => { const k = t.kanten[hf.kante], mx = Math.sqrt(3) * (hf.feld[0] + hf.feld[1] / 2), mz = 1.5 * hf.feld[1], l = Math.hypot(mx - k.x, mz - k.y) || 1; return { ...hf, k, x: k.x + ((mx - k.x) / l) * 0.72, z: k.y + ((mz - k.y) / l) * 0.72, dx: (mx - k.x) / l, dz: (mz - k.y) / l }; });
-      this.haefen = haefen; this.gel?.raeume(); const gel = (this.gel = U.gelaende(land, art, spiegel, b.mitte, b.halb, t.ecken, haefen)); insel.add(gel.netz); this.neueWerfer.push(gel.netz); gel.netz.castShadow = true;
+      this.haefen = haefen; this.bohlen = haefen.flatMap(({ k, x, z }) => [k.a, k.b].map((i) => ({ x: t.ecken[i].x, z: t.ecken[i].y, w: Math.atan2(z - t.ecken[i].y, x - t.ecken[i].x) }))); this.gel?.raeume(); const gel = (this.gel = U.gelaende(land, art, spiegel, b.mitte, b.halb, t.ecken, haefen)); insel.add(gel.netz); this.neueWerfer.push(gel.netz); gel.netz.castShadow = true;
       this.bild.wasser.layers.set(3); insel.add(this.bild.wasser); this.R = Math.hypot(b.halb.x, b.halb.z) + 1.35; this.haefen = haefen; this.land = land; this.art = art; this.spiegel = spiegel;
       this.oefen = []; this.glutlampen = []; U.pflanze?.(this, b, insel); U.bach?.(this, insel); U.strand?.(this, insel); this.luft?.raeume(); this.luft = new U.Luft(this, b, insel); this.vorrat(s);
       return gel;
@@ -139,7 +155,7 @@
       for (const m of this.stufig) { const k = m.geometry.boundingSphere, d = Math.max(0.2, k.center.distanceTo(auge) - k.radius * 0.8), fein = mass / d > (m.userData.fein ? 175 : 205) * (m.userData.ab || 1); if (fein !== !!m.userData.fein) { m.userData.fein = fein; m.geometry = m.userData.stufen[fein ? 1 : 0]; } }
       const sch = bild.schatten, winkel = this.sonne.angleTo(w.uRichtung.value), gedreht = winkel > 0.005, sprung = winkel > 0.16; let wo = null;
       if (neu || sprung || !sch.lage || (gedreht && !sch.lauf)) { this.sonne.copy(w.uRichtung.value); wo = sch.blick(b.mitte.x, b.mitte.z, this.R); }
-      bild.siebe = (kam, spiegel) => { if (kam) sicht.setFromProjectionMatrix(sichtMatrix.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse)); for (const m of this.gruen) { m.visible = !kam || ((!spiegel || m.userData.gross) && sicht.intersectsSphere(m.geometry.boundingSphere)); if (spiegel && m.userData.stufen) m.geometry = m.userData.stufen[0]; else if (m.userData.stufen) m.geometry = m.userData.stufen[m.userData.fein ? 1 : 0]; } };
+      bild.siebe = (kam, spiegel) => { if (kam) sicht.setFromProjectionMatrix(sichtMatrix.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse)); for (const m of this.gruen) { m.visible = (!m.userData.scheibe || w.uInsel.value.w > 0) && (!kam || ((!spiegel || m.userData.gross) && sicht.intersectsSphere(m.geometry.boundingSphere))); if (spiegel && m.userData.stufen) m.geometry = m.userData.stufen[0]; else if (m.userData.stufen) m.geometry = m.userData.stufen[m.userData.fein ? 1 : 0]; } };
       const auto = r.autoClear; r.autoClear = false; sch.laufe(() => fest.slice(), lebt, wo, neu || sprung);
       if (neu || this.kartenNeu) this.belege(b);
       if (neu || this.kartenNeu) { bild.karten.baue(fest.filter((m) => m !== this.gel.netz), this.gel.bewuchs); this.kartenNeu = false; }
@@ -148,10 +164,11 @@
     }
     /** Karte der bebauten Stellen: dort wächst kein Gras durch Bohlen und Pflaster */
     belege(b) {
-      const G = 512, E = this.gel.E, d = (this.belegt ||= new Uint8Array(G * G)), alt = this.belegtText, s = [...b.stege.keys()].join() + '|' + [...b.bauten].map(([k, x]) => k + x.schl).join() + this.gel.E; if (alt === s && w.uBelegt.value) return; this.belegtText = s; d.fill(0);
+      const G = 512, E = this.gel.E, d = (this.belegt ||= new Uint8Array(G * G)), alt = this.belegtText, s = [...b.stege.keys()].join() + '|' + [...b.bauten].map(([k, x]) => k + x.schl).join() + this.gel.E + '|' + [...this.beete.values()].join(); if (alt === s && w.uBelegt.value) return; this.belegtText = s; d.fill(0);
       const tupfe = (x0, z0, x1, z1, q) => { const zu = (v, m) => ((v - m + E) / (2 * E)) * G - 0.5, m = b.mitte, r = ((q + 0.1) / (2 * E)) * G, ax = zu(x0, m.x), az = zu(z0, m.z), bx = zu(x1, m.x), bz = zu(z1, m.z), dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1; for (let j = Math.max(0, Math.floor(Math.min(az, bz) - r)); j <= Math.min(G - 1, Math.max(az, bz) + r); j++) for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - r)); i <= Math.min(G - 1, Math.max(ax, bx) + r); i++) { const u = U.klemme(((i - ax) * dx + (j - az) * dz) / l), e = (Math.hypot(i - ax - dx * u, j - az - dz * u) * 2 * E) / G, v = 255 * U.klemme(1 - (e - q) / 0.06); if (v > d[j * G + i]) d[j * G + i] = v; } };
       for (const { el } of b.stege.values()) { const { x, z } = el.position, w2 = el.rotation.y, c = Math.cos(w2) * 0.33, q = -Math.sin(w2) * 0.33; tupfe(x - c, z - q, x + c, z + q, 0.115); }
       for (const { el, schl } of b.bauten.values()) tupfe(el.position.x, el.position.z, el.position.x, el.position.z, schl.startsWith('turm') ? 0.34 : 0.27);
+      for (const [x, z] of [...this.beete.values()].flat()) tupfe(x, z, x, z, 0.1);
       if (!w.uBelegt.value) { const t = new T.DataTexture(d, G, G, T.RedFormat, T.UnsignedByteType); t.minFilter = t.magFilter = T.LinearFilter; w.uBelegt.value = t; } w.uBelegt.value.image.data = d; w.uBelegt.value.needsUpdate = true; // nach einem Stufenwechsel ist d ein neues Feld
     }
     lampenliste(b) {

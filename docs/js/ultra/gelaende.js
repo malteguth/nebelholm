@@ -4,7 +4,7 @@
 (() => {
   const T = globalThis.THREE, B = globalThis.NH3D, U = B?.ultra;
   if (!U) return;
-  const { werte: w, KOPF, WERTE, LICHT, NR } = U, { zufall, PRIEL } = B.teile, H = B.H, MEER = -0.06, W3 = Math.sqrt(3);
+  const { werte: w, KOPF, WERTE, LUPE, LICHT, NR } = U, { zufall, PRIEL } = B.teile, H = B.H, MEER = -0.06, W3 = Math.sqrt(3);
   const klemme = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), stufe = (a, b, v) => { v = klemme((v - a) / (b - a)); return v * v * (3 - 2 * v); }, misch = (a, b, u) => a + (b - a) * u;
   const ARTEN = ['', 'hain', 'grube', 'wiese', 'halm', 'basalt', 'geysir'], ARTNR = Object.fromEntries(ARTEN.map((a, i) => [a, i]));
 
@@ -93,7 +93,7 @@
     const fz = new Uint8Array(1024), nr = (f) => (Math.round(f.x / W3 - f.y / 3) + 8 & 15) + ((Math.round(f.y / 1.5) + 8 & 15) << 4); fz.fill(0);
     for (const f of land) { const k = nr(f) * 4; fz[k] = ARTNR[art(f.i)] || 0; fz[k + 2] = 255; fz[k + 3] = 0; }
     const zustand = bild(fz, 16, T.RGBAFormat, T.UnsignedByteType, T.NearestFilter); w.uFelder.value?.dispose(); w.uFelder.value = zustand;
-    w.uInsel.value.set(mitte.x, mitte.z, E, 1); w.uMeer.value.x = MEER;
+    w.uInsel.value.set(mitte.x, mitte.z, E, 0); w.uMeer.value.x = MEER; // uInsel.w: wie weit die Zahlen gerade weggeräumt sind
 
     const netz = new T.Mesh(geo, stoffBoden); netz.frustumCulled = false; netz.receiveShadow = true;
     return {
@@ -107,13 +107,13 @@
 
   /* ---------- Schattierer des Bodens ---------- */
   const c = (hex) => { const f = new T.Color(hex); return `vec3(${f.r.toFixed(4)}, ${f.g.toFixed(4)}, ${f.b.toFixed(4)})`; };
-  const ECKE_BODEN = `precision highp float; in vec3 position; in vec4 normal; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; out vec3 vWelt, vNormal;
-    void main() { vec4 p = modelMatrix * vec4(position, 1.); vWelt = p.xyz; vNormal = normal.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
+  const ECKE_BODEN = `precision highp float; in vec3 position; in vec4 normal; uniform mat4 modelMatrix, viewMatrix, projectionMatrix; centroid out vec3 vWelt, vNormal; out vec2 vOrt;
+    void main() { vec4 p = modelMatrix * vec4(position, 1.); vWelt = p.xyz; vOrt = p.xz; vNormal = normal.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
   const HEX = `vec4 hexfeld(vec2 p, out ivec2 nr) { // Mitte des Feldes, Abstand zum Rand
       float r = p.y / 1.5, q = p.x / 1.7320508 - r * .5; vec3 a = vec3(q, -q - r, r), k = floor(a + .5), d = abs(k - a); if (d.x > d.y && d.x > d.z) k.x = -k.y - k.z; else if (d.y <= d.z) k.z = -k.x - k.y;
       vec2 m = vec2(1.7320508 * (k.x + k.z * .5), 1.5 * k.z), l = abs(p - m); nr = ivec2(int(k.x) + 8, int(k.z) + 8) & 15; return vec4(m, .8660254 - max(l.x, l.x * .5 + l.y * .8660254), 0.); }`;
-  const BODEN = `${KOPF}${WERTE}${LICHT}${HEX}
-    in vec3 vWelt, vNormal; out vec4 aus; vec2 gx, gy;
+  const BODEN = `${KOPF}${WERTE}${LUPE}${LICHT}${HEX}
+    centroid in vec3 vWelt, vNormal; in vec2 vOrt; out vec4 aus; vec2 gx, gy; // centroid: am Dünenkamm sonst Werte von weit außerhalb des Dreiecks
     vec4 K(int lage, vec2 u, float s) { return textureGrad(uKacheln, vec3(u * s, float(lage)), gx * s, gy * s); }
     vec4 dreh(int lage, vec2 u, float s, float a) { float c = cos(a), t = sin(a); mat2 m = mat2(c, t, -t, c); vec4 k = textureGrad(uKacheln, vec3(m * u * s, float(lage)), m * gx * s, m * gy * s); k.gb = ((k.gb * 2. - 1.) * m) * .5 + .5; return k; }
     struct Lage { vec3 f; vec2 n; float h, r; };
@@ -122,7 +122,7 @@
     // Übergang nach Höhe: Steine und Büschel ragen zuerst durch
     float kante(float u, float ha, float hb, float w) { return smoothstep(-w, w, u * 2. - 1. + (hb - ha) * 1.6 * (1. - abs(u * 2. - 1.))); }
     void main() {
-      vec2 p = vWelt.xz; gx = dFdx(p); gy = dFdy(p); vec4 ge = textureLod(uGelaende, inselUv(p), 0.); float d = ge.g, y = vWelt.y;
+      vec2 p = vWelt.xz; gx = dFdx(vOrt); gy = dFdy(vOrt); vec4 ge = textureLod(uGelaende, inselUv(p), 0.); float d = ge.g, y = vWelt.y;
       vec4 r1 = textureGrad(uRausch, p * .11, gx * .11, gy * .11), r2 = textureGrad(uRausch, p * .47 + .3, gx * .47, gy * .47), r3 = textureGrad(uRausch, p * 1.9, gx * 1.9, gy * 1.9);
       ivec2 nr; vec2 pw = p + (r2.rg - .5) * .07 + (r3.gb - .5) * .035; vec4 hx = hexfeld(pw, nr); float rand = hx.z; vec2 lo = p - hx.xy; vec4 z = texelFetch(uFelder, nr, 0); int land = int(z.r * 255. + .5);
       vec3 ng = normalize(vNormal); float steil = 1. - ng.y;
@@ -160,6 +160,8 @@
         vec4 k2 = dreh(${NR.duene}, p + (r1.gb - .5) * .5, 1.3, .35), k3 = K(${NR.kies}, p, 1.6), k4 = K(${NR.gras}, p, 1.5); float un = smoothstep(.01, .12, tief);
         Lage g = L(mix(${c('#ecd6a4')}, ${c('#cdb27e')}, r2.r), k2, .7, .8); g = M(g, L(mix(${c('#7d8a86')}, ${c('#a79f8a')}, r3.g), k3, 1.2, .7), smoothstep(.6, .72, r1.b + (r3.b - .5) * .25)); g = M(g, L(mix(${c('#2f6b45')}, ${c('#5f7d35')}, r2.b), k4, 1.3, .9), smoothstep(.57, .68, r1.g + (r3.r - .5) * .3) * smoothstep(.06, .2, tief)); o = M(o, g, un);
       }
+      float nah = lupe(gx * 2.6, gy * 2.6);
+      if (nah > 0.) { vec4 q = dreh(land == 1 || land == 3 || land == 4 ? ${NR.gras} : land == 5 ? ${NR.fels} : ${NR.sand}, p, 14.6, 2.1) - .5; o.f *= 1. + q.r * .7 * nah; o.n += q.gb * 1.5 * nah; }
       float nass = smoothstep(.062, .012, y - uMeer.x + (r3.r - .5) * .02) * step(.2, d);
       Flaeche f; f.g = ng; f.n = normalize(vec3(ng.x + o.n.x * 1.15, ng.y, ng.z + o.n.y * 1.15)); f.farbe = o.f * (1. - nass * .42); f.rau = mix(o.r, .22, nass); f.metall = 0.; f.durch = 0.; f.ao = 1. - steil * .3; f.glut = 0.; f.hoch = 0.;
       f.ao *= .78 + .22 * smoothstep(.1, .55, o.h);
