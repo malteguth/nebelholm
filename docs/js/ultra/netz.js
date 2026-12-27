@@ -6,7 +6,7 @@
   const T = globalThis.THREE, B = globalThis.NH3D, U = B?.ultra;
   if (!U) return;
   const { NR } = U, { zufall } = B.teile;
-  const farbwerte = new Map(), farbe = (f) => { if (!farbwerte.has(f)) { const c = new T.Color(f).convertLinearToSRGB(); farbwerte.set(f, [c.r * 255, c.g * 255, c.b * 255]); } return farbwerte.get(f); };
+  const farbwerte = new Map(), farbe = (f) => { if (Array.isArray(f)) return f; if (!farbwerte.has(f)) { const c = new T.Color(f).convertLinearToSRGB(); farbwerte.set(f, [c.r * 255, c.g * 255, c.b * 255]); } return farbwerte.get(f); };
   /** Größe einer Kachel in Brett-Einheiten, dazu übliche Rauheit und Glanz je Material */
   const ART = {
     glatt: [0.3, 0.6], holz: [0.16, 0.72], rinde: [0.13, 0.9], mauer: [0.15, 0.85], putz: [0.22, 0.88], ziegel: [0.1, 0.62], metall: [0.12, 0.34, 1], tuch: [0.07, 0.92, 0, 0.35], stroh: [0.08, 0.85, 0, 0.15], fell: [0.07, 0.8],
