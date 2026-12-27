@@ -4,7 +4,7 @@
 (() => {
   const T = globalThis.THREE, B = globalThis.NH3D, U = B?.ultra;
   if (!U) return;
-  const { werte: w, KOPF, WERTE, LICHT, klemme, stufe } = U, { zufall } = B.teile, H = B.H, MAX = 900;
+  const { werte: w, KOPF, WERTE, WIND, LICHT, klemme, stufe } = U, { zufall } = B.teile, H = B.H, MAX = 900;
   const VIERECK = () => { const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
   const TIEFENPROBE = `uniform sampler2D uTiefe; uniform vec4 uMass; uniform mat4 uZurueck; float hinter() { vec2 u = gl_FragCoord.xy * uMass.xy; float z0 = texelFetch(uTiefe, ivec2(gl_FragCoord.xy), 0).r; vec4 a = uZurueck * vec4(vec3(u, z0) * 2. - 1., 1.), b = uZurueck * vec4(vec3(u, gl_FragCoord.z) * 2. - 1., 1.); return z0 >= 1. ? 9. : length(a.xyz / a.w - cameraPosition) - length(b.xyz / b.w - cameraPosition); }`;
   const mischung = { transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation };
@@ -32,11 +32,48 @@
     void main() { float s = ort.w * 97.3, t = uUhr * (.35 + fract(s) * .3); vec3 p = ort.xyz + vec3(sin(t + s) + sin(t * 2.3 + s * 3.) * .4, sin(t * 1.7 + s * 5.) * .35, cos(t * .8 + s * 2.) + sin(t * 1.9 + s) * .4) * .085; float b = sin(uUhr * (.9 + fract(s * 3.) * .8) + s * 7.); vHell = smoothstep(.1, .8, b) * smoothstep(.55, .95, uNacht); vP = position.xy;
       vec4 c = projectionMatrix * viewMatrix * vec4(p, 1.); float g = max(.0105 * projectionMatrix[1][1] / c.w, 2.6 * uMass.y); gl_Position = c + vec4(position.xy * vec2(uMass.x / uMass.y, 1.) * g * c.w, 0., 0.) * step(.01, vHell); }`;
   const WURMBILD = `${KOPF}uniform vec3 cameraPosition;${TIEFENPROBE} in vec2 vP; in float vHell; out vec4 aus; void main() { if (hinter() < 0.) discard; float r = length(vP), a = smoothstep(1., 0., r); a = a * a * .35 + smoothstep(.42, .1, r); aus = vec4(stauche(vec3(2.6, 3.4, .5)) * a * vHell, 0.); }`;
-  // Falter: zwei schlagende Flügel auf einer schwankenden Bahn
-  const FALTER = `precision highp float; in vec3 position; in vec4 ort, ton; uniform mat4 viewMatrix, projectionMatrix; uniform float uUhr, uNacht; uniform vec3 uLicht, uSH[9]; out vec3 vTon; out vec2 vP;
+  // Falter: vier Arten mit gezeichneten Flügeln, Leib und Fühlern. Sie flattern, gleiten zwischendurch, legen sich in die Kurve und lassen sich auf ihrer Blüte nieder.
+  // ort: Blüte und Saat, ton: Art, schwankt mit der Blüte, Feldnummer. teil: 0 rechter, 1 linker Flügel, 2 Leib, 3 Fühler. Sie gehören zum festen Bild, damit Kanten und Tiefenschärfe stimmen
+  const FALTER = `precision highp float; precision highp int; precision highp sampler2D; in vec3 position, normal; in float teil; in vec4 ort, ton; uniform mat4 viewMatrix, projectionMatrix; uniform float uUhr, uNacht; uniform sampler2D uRausch, uFelder, uBelegt; uniform vec4 uInsel; out vec3 vWelt, vN; out vec2 vP; flat out vec3 vArt;
+    ${WIND}
     vec3 weg(float t, float s) { return vec3(sin(t * .7 + s) + .5 * sin(t * 1.9 + s * 3.), .32 + .22 * sin(t * 2.7 + s * 5.) + .08 * sin(t * 7. + s), cos(t * .6 + s * 2.) + .5 * cos(t * 1.7 + s)) * vec3(.17, .16, .17); }
-    void main() { float s = ort.w * 61.7, t = uUhr * .8 + s; vec3 p = weg(t, s), v = weg(t + .06, s) - p; vec2 d = normalize(v.xz + 1e-5); float g = .021 * (1. - smoothstep(.15, .4, uNacht)), f = sin(uUhr * 24. + s * 9.) * .95 + .35; vec3 q = position; q = vec3(q.x * cos(f), abs(q.x) * sin(f), q.y); q = vec3(q.x * d.y + q.z * d.x, q.y, q.z * d.y - q.x * d.x); vP = position.xy; vTon = ton.rgb * (uLicht * .5 + uSH[0] * 1.6); gl_Position = projectionMatrix * viewMatrix * vec4(ort.xyz + p + q * g, 1.); }`;
-  const FALTERBILD = `${KOPF}uniform vec3 cameraPosition;${TIEFENPROBE} in vec3 vTon; in vec2 vP; out vec4 aus; void main() { if (hinter() < 0.) discard; float r = max(abs(vP.x) - .55, 0.) + max(abs(vP.y) - .5, 0.); vec3 c = vTon * (1. - smoothstep(.2, .45, r) * .85) * (.35 + .65 * smoothstep(.0, .12, abs(vP.x))); aus = vec4(stauche(c), 1.); }`;
+    void main() { float s = ort.w * 61.7, t = uUhr * .8 + s, x = position.x; int nr = int(ton.z + .5); float g = .021 * (1. - smoothstep(.15, .4, uNacht)) * (1. - texelFetch(uFelder, ivec2(nr & 15, nr >> 4), 0).g);
+      float ruht = smoothstep(0., .3, sin(uUhr * .23 + s * 5.)) * (1. - smoothstep(.25, .75, textureLod(uBelegt, (ort.xz - uInsel.xy) / (2. * uInsel.z) + .5, 0.).r)), still = smoothstep(.85, 1., ruht);
+      vec3 p = weg(t, s), v = weg(t + .06, s) - p, kurve = weg(t + .12, s) - p - v * 2.; vec2 d = normalize(v.xz * (1. - ruht) + vec2(cos(s * 3.), sin(s * 3.)) * .012 * ruht + 1e-5);
+      vec3 vor = normalize(vec3(d.x, .3 - .2 * ruht, d.y)), re = vec3(d.y, 0., -d.x); re.y = -clamp(dot(kurve, re) * 300., -.6, .6) * (1. - ruht); vec3 ho = normalize(cross(vor, re)); re = cross(ho, vor);
+      float takt = uUhr * 31. + s * 9., e = smoothstep(-.6, .1, sin(uUhr * 1.3 + s * 4.) + .5 * sin(uUhr * 2.9 + s) + ruht) * (1. - still), f = mix(mix(.32 + .05 * sin(uUhr * 11. + s), .28 + 1.05 * sin(takt), e), .2 + 1.1 * smoothstep(-.5, .9, sin(uUhr * 1.7 + s * 3.)), still);
+      vec3 q; if (teil < 1.5) { float seite = 1. - 2. * teil, w = f - .32 * cos(takt) * e * x * x; q = (re * seite * cos(w) + ho * sin(w)) * x + vor * position.y; vN = ho * cos(w) - re * seite * sin(w); }
+      else { q = re * x + vor * position.y + ho * position.z; vN = re * normal.x + vor * normal.y + ho * normal.z; }
+      vP = position.xy; vArt = vec3(teil, ton.x, fract(s * 7.3)); vWelt = ort.xyz + p * (1. - ruht) + wind(ort.xyz, ton.y) * ruht + vec3(0., (.12 * ruht - .3 * sin(takt - .5) * e) * g, 0.) + q * g; gl_Position = projectionMatrix * viewMatrix * vec4(vWelt, 1.); }`;
+  // Umriss der Flügel um ihre Wurzel, in Schattierer und Netz derselbe: vorn und hinten je eine Keule, am weitesten in Richtung mitte
+  const keule = (w, mitte, vorn, hinten, e) => Math.max(0, Math.cos(Math.min(Math.abs(w - mitte) * (w > mitte ? vorn : hinten), 1.57))) ** e, umriss = (w) => Math.max(1.12 * keule(w, 0.62, 3.3, 1.55, 0.42), 0.84 * keule(w, -0.74, 1.6, 1.7, 0.36) * (1 + 0.03 * Math.cos(w * 17)));
+  const FALTERBILD = `${KOPF}${WERTE}${LICHT}
+    in vec3 vWelt, vN; in vec2 vP; flat in vec3 vArt; out vec4 aus;
+    float keule(float w, float mitte, float vorn, float hinten, float e) { w -= mitte; return pow(max(cos(min(abs(w) * (w > 0. ? vorn : hinten), 1.57)), 0.), e); }
+    float tupf(vec2 p, vec2 m, float r) { return smoothstep(r, r * .6, length(p - m)); }
+    void main() { vec2 q = vP, ax = dFdx(vP), ay = dFdy(vP), m = q - vec2(0., .05); float px = sqrt(max(dot(ax, ax), dot(ay, ay))), r = length(m), w = atan(m.y, max(m.x, 1e-4));
+      vec3 c, blick = normalize(cameraPosition - vWelt), n = normalize(vN); Flaeche f; f.rau = .6; f.metall = 0.; f.durch = 0.; f.ao = 1.; f.glut = 0.; f.flaum = .3; int art = int(vArt.y + .5);
+      if (vArt.x < 1.5) { f.durch = .6; float saum, R1 = 1.12 * keule(w, .62, 3.3, 1.55, .42), R2 = .84 * keule(w, -.74, 1.6, 1.7, .36) * (1. + .03 * cos(w * 17.)), R = max(max(R1, R2), .02), rho = r / R; bool vorn = R1 > R2;
+        if (art == 0) { c = vec3(.84, .70, .09) * (.8 + .25 * rho); c = mix(c, vec3(.85, .2, .01), tupf(q, vorn ? vec2(.46, .36) : vec2(.36, -.28), .06)); saum = 0.; } // Zitronenfalter
+        else if (art == 1) { c = mix(vec3(.62, .60, .48), vec3(.82, .81, .75), smoothstep(.05, .4, r)); saum = vorn ? smoothstep(.72, .8, rho) * smoothstep(.22, .5, w) : 0.; if (vorn) saum = max(saum, max(tupf(q, vec2(.62, .3), .075), tupf(q, vec2(.56, .06), .065))); c = mix(c, vec3(.03, .027, .03), saum); } // Kohlweißling
+        else if (art == 2) { c = mix(vec3(.16, .04, .01), vec3(.86, .17, .015), smoothstep(.12, vorn ? .3 : .52, r)); // Kleiner Fuchs
+          if (vorn) { float k = smoothstep(.56, .68, w) * smoothstep(.2, .3, r), z = smoothstep(-.25, .25, sin(r * 25. - 1.2)); c = mix(c, mix(vec3(.85, .56, .16), vec3(.025, .015, .015), z), k); c = mix(c, vec3(.025, .015, .015), max(tupf(q, vec2(.6, .36), .06), max(tupf(q, vec2(.62, .16), .055), tupf(q, vec2(.38, .1), .1)))); }
+          saum = smoothstep(.82, .87, rho); c = mix(c, vec3(.03, .018, .02), saum); c = mix(c, vec3(.10, .28, .8), smoothstep(.034, .018, length(vec2((rho - .91) * R, (fract(w * 6.5) - .5) / 6.5 * r)))); }
+        else { c = mix(vec3(.05, .14, .62), vec3(.16, .36, .92), smoothstep(.1, .8, rho)); saum = smoothstep(.87, .92, rho); c = mix(c, vec3(.03, .03, .07), saum); c = mix(c, vec3(.75), smoothstep(.95, .97, rho)); } // Bläuling
+        float ader = abs(fract(w * 5.2 + .5) - .5) / 5.2 * r; c *= 1. - .34 * smoothstep(px + .012, .004, ader) * smoothstep(.1, .3, r) * (1. - saum) * smoothstep(.09, .03, px); c *= mix(.6, 1., smoothstep(0., .07, abs(R1 - R2))) * (.86 + .28 * texture(uRausch, q * 1.7 + vArt.z).r);
+        if (dot(n, blick) < 0.) { n = -n; c = mix(c, hell(c) * vec3(1.1, .95, .62), .5); } } // unten sind die Flügel matter
+      else if (vArt.x < 2.5) c = mix(vec3(.035, .024, .018) * (1. + .5 * sin(q.y * 60.)), vec3(.13, .09, .055), smoothstep(-.08, .02, q.y) * smoothstep(.36, .3, q.y)) * (.7 + .6 * texture(uRausch, q * vec2(4., 1.6) + vArt.z).g);
+      else c = vec3(.04, .028, .02);
+      f.farbe = c; f.n = f.g = n; f.hoch = vWelt.y - texture(uGelaende, inselUv(vWelt.xz)).r; aus = beleuchte(f, vWelt); aus.rgb = stauche(aus.rgb); }`;
+  /** Netz eines Falters, einen Flügel lang: zwei Fächer nach dem Umriss, ein Leib aus Ringen, zwei Fühler */
+  const falternetz = () => {
+    const p = [], no = [], te = [], i = [], punkt = (x, y, z, n, t) => { p.push(x, y, z); no.push(...n); te.push(t); return te.length - 1; };
+    for (const t of [0, 1]) { let alt; for (let k = 0; k <= 30; k++) { const w = -1.42 + (k / 30) * 2.5, R = umriss(w), neu = [0.04, 0.55, 1].map((u) => punkt(Math.max(0, Math.cos(w)) * R * u, 0.05 + Math.sin(w) * R * u, 0, [0, 0, 1], t)); if (alt) for (const e of [0, 1]) i.push(alt[e], alt[e + 1], neu[e], alt[e + 1], neu[e + 1], neu[e]); alt = neu; } }
+    const ei = (y, mitte, lang, dick) => dick * Math.sqrt(Math.max(0, 1 - ((y - mitte) / lang) ** 2)), N = 7, Y = [-0.61, -0.5, -0.3, -0.1, -0.02, 0.08, 0.2, 0.31, 0.36, 0.42, 0.485]; let alt;
+    Y.forEach((y, k) => { const R = Math.max(ei(y, 0.16, 0.22, 0.095), ei(y, -0.25, 0.36, 0.06), ei(y, 0.41, 0.08, 0.07), 0.004), neu = []; for (let e = 0; e <= N; e++) { const w = (e / N) * Math.PI * 2, n = [Math.cos(w), k === 0 ? -1 : k === Y.length - 1 ? 1 : 0, Math.sin(w)]; neu.push(punkt(n[0] * R, y, n[2] * R, n, 2)); } if (alt) for (let e = 0; e < N; e++) i.push(alt[e], neu[e], alt[e + 1], alt[e + 1], neu[e], neu[e + 1]); alt = neu; });
+    for (const v of [-1, 1]) { alt = null; for (const [u, R] of [[0, 0.012], [0.5, 0.01], [0.88, 0.01], [0.95, 0.028], [1, 0.012]]) { const neu = [0, 1, 2, 3].map((e) => { const w = (e / 3) * Math.PI * 2, n = [Math.cos(w), 0, Math.sin(w)]; return punkt(v * (0.02 + 0.25 * u) + n[0] * R, 0.45 + 0.56 * u, 0.02 + 0.26 * u + n[2] * R, n, 3); }); if (alt) for (let e = 0; e < 3; e++) i.push(alt[e], neu[e], alt[e + 1], alt[e + 1], neu[e], neu[e + 1]); alt = neu; } }
+    const g = new T.InstancedBufferGeometry(); g.setIndex(i); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(no, 3)); g.setAttribute('teil', new T.Float32BufferAttribute(te, 1)); return g;
+  };
 
   class Luft {
     constructor(welt, brett, insel) {
@@ -45,10 +82,22 @@
       const netz = (geo, s, ordnung) => { const m = new T.Mesh(geo, s); m.frustumCulled = false; m.layers.set(4); m.renderOrder = ordnung; insel.add(m); return m; };
       this.netz = netz(g, stoff(ECKE, BILD), 3); this.teile = []; this.funkenZeit = 0; this.reihe = [];
       // Glühwürmchen und Falter auf Wiesen, im Hain und am Bach
-      const r = zufall(91), wo = [], fa = [], ft = [], FARBEN = [[1, 0.93, 0.62], [0.98, 0.98, 0.95], [1, 0.58, 0.14], [0.42, 0.6, 1]], { gel, art } = welt;
-      for (const f of welt.land) { const a = art(f.i); if (a === 'wiese' || a === 'hain' || a === 'grube') { const n = { wiese: 26, hain: 30, grube: 8 }[a]; for (let i = 0; i < n; i++) { const x = f.x + (r() * 2 - 1) * 0.7, z = f.y + (r() * 2 - 1) * 0.68; wo.push(x, gel.hoehe(x, z) + 0.05 + r() * 0.22, z, r()); } } if (a === 'wiese') for (let i = 0; i < 4; i++) { const x = f.x + (r() * 2 - 1) * 0.5, z = f.y + (r() * 2 - 1) * 0.5; fa.push(x, gel.hoehe(x, z), z, r()); ft.push(...FARBEN[Math.floor(r() * 4)], 1); } }
+      const r = zufall(91), wo = [], fa = [], ft = [], { gel, art } = welt;
+      for (const f of welt.land) { const a = art(f.i); if (a === 'wiese' || a === 'hain' || a === 'grube') { const n = { wiese: 26, hain: 30, grube: 8 }[a]; for (let i = 0; i < n; i++) { const x = f.x + (r() * 2 - 1) * 0.7, z = f.y + (r() * 2 - 1) * 0.68; wo.push(x, gel.hoehe(x, z) + 0.05 + r() * 0.22, z, r()); } } }
+      // Jeder Falter hat seine Blüte, die er immer wieder anfliegt
+      const blueten = new Map(), z = zufall(242); for (const m of insel.children) if (/^(rosa|weiss|gelb|blau)$/.test(m.name)) {
+        const P = m.geometry.attributes.position, { ort, art: wie } = m.geometry.attributes; let o = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) > P.getY(o)) o = i;
+        let n = 0, kx = 0, kz = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) > P.getY(o) - 0.004 && Math.hypot(P.getX(i) - P.getX(o), P.getZ(i) - P.getZ(o)) < 0.024) { n++; kx += P.getX(i); kz += P.getZ(i); }
+        for (let i = 0; i < ort.count; i++) { const c = Math.cos(wie.getX(i)), s = Math.sin(wie.getX(i)), g = ort.getW(i), nr = wie.getZ(i), x = (kx / n) * g, y = (kz / n) * g; if (!blueten.has(nr)) blueten.set(nr, []); blueten.get(nr).push([ort.getX(i) + x * c + y * s, ort.getY(i) + P.getY(o) * g, ort.getZ(i) + y * c - x * s, g]); }
+      }
+      for (const f of welt.land) {
+        const nr = gel.nr(f), l = blueten.get(nr) || [], da = []; for (let i = 0; i < 40 && da.length < ({ wiese: 7, hain: 2 }[art(f.i)] || 0) && l.length; i++) { const b = l[Math.floor(z() * l.length)]; if (da.every((q) => Math.hypot(q[0] - b[0], q[2] - b[2]) > 0.13)) { da.push(b); fa.push(b[0], b[1], b[2], z()); ft.push(Math.floor(z() * 4), 0.055 * b[3], nr, 0); } }
+      }
       if (wo.length) { const q = VIERECK(); q.setAttribute('ort', new T.InstancedBufferAttribute(new Float32Array(wo), 4)); q.instanceCount = wo.length / 4; this.wuermer = netz(q, stoff(WURM, WURMBILD), 4); }
-      if (fa.length) { const q = new T.InstancedBufferGeometry(), p = []; for (const v of [-1, 1]) for (const [a, b, c] of [[[0, 0.45], [v * 0.95, 0.85], [v * 0.72, 0.02]], [[0, 0.45], [v * 0.72, 0.02], [0, -0.35]], [[0, -0.35], [v * 0.72, 0.02], [v * 0.62, -0.72]]]) for (const x of [a, b, c]) p.push(x[0], x[1], 0); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); q.setAttribute('ort', new T.InstancedBufferAttribute(new Float32Array(fa), 4)); q.setAttribute('ton', new T.InstancedBufferAttribute(new Float32Array(ft), 4)); q.instanceCount = fa.length / 4; this.falter = netz(q, stoff(FALTER, FALTERBILD), 2); }
+      if (fa.length) {
+        const q = falternetz(), s = new T.RawShaderMaterial({ glslVersion: T.GLSL3, side: T.DoubleSide, toneMapped: false, vertexShader: FALTER, fragmentShader: FALTERBILD, uniforms: { ...w } }); s.userData.ultra = true;
+        q.setAttribute('ort', new T.InstancedBufferAttribute(new Float32Array(fa), 4)); q.setAttribute('ton', new T.InstancedBufferAttribute(new Float32Array(ft), 4)); q.instanceCount = fa.length / 4; this.falter = netz(q, s, 0); this.falter.layers.set(0);
+      }
       this.v = new T.Vector3(); void brett;
     }
     /** ein Teilchen mit eigener Flugbahn: { x, y, z, vx, vy, vz, zug, bremse, dauer, gross, waechst, art, ton: [r,g,b], a } */

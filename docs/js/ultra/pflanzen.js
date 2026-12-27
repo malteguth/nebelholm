@@ -51,10 +51,10 @@
     for (const [x, y, z, q] of kronen.slice(1)) b.schlauch([[0, h * (y - q * 1.3) * 0.8, 0], [x * h * 0.55, h * (y - q * 0.7), z * h * 0.55], [x * h, h * y, z * h]], (u) => h * (birke ? 0.009 : 0.016) * (1 - u * 0.6), { n: 5, stufen: 4 });
     const summe = kronen.reduce((s, k) => s + k[3] ** 2, 0);
     for (const [x, y, z, q] of kronen) { // innen eine dunkle Füllung, damit man nicht hindurchsieht
-      b.mal(farben[0], 'blatt', { durch: 0.1, rau: 0.9, tief: 0 }); const ab = b.punkte; b.kugel(h * q * (fein ? 0.56 : 0.64), { x: x * h, y: y * h, z: z * h, nx: 10, ny: 6, s: [1, 0.86, 1] }); b.faerbe(ab, (a, c, e, f) => mal3(f, 0.74));
-      const n = Math.round((blaetter * (fein ? 2.3 : 1) * q * q) / summe);
+      b.mal(farben[0], 'blatt', { durch: 0.1, rau: 0.9, tief: 0 }); const ab = b.punkte; b.kugel(h * q * (fein ? 0.46 : 0.64), { x: x * h, y: y * h, z: z * h, nx: 10, ny: 6, s: [1, 0.86, 1] }); b.faerbe(ab, (a, c, e, f) => mal3(f, fein ? 0.4 : 0.74));
+      const n = Math.round((blaetter * (fein ? 2.7 : 1) * q * q) / summe);
       for (let i = 0; i < n; i++) {
-        const cy = 1 - (1.86 * (i + 0.5)) / n, cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.39996 + r() * 0.8, d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], innen = r() < (fein ? 0.42 : 0.22), beule = innen ? 0.62 + r() * 0.2 : 0.86 + r() * 0.24, o = [x * h + d[0] * h * q * beule, y * h + d[1] * h * q * beule * 0.88, z * h + d[2] * h * q * beule];
+        const cy = 1 - (1.86 * (i + 0.5)) / n, cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.39996 + r() * 0.8, d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], innen = r() < (fein ? 0.48 : 0.22), beule = innen ? (fein ? 0.5 + r() * 0.32 : 0.62 + r() * 0.2) : 0.86 + r() * 0.24, o = [x * h + d[0] * h * q * beule, y * h + d[1] * h * q * beule * 0.88, z * h + d[2] * h * q * beule];
         if (kronen.some(([X, Y, Z, Q]) => Q !== q && Math.hypot(o[0] - X * h, (o[1] - Y * h) / 0.88, o[2] - Z * h) < Q * h * 0.7)) continue;
         const L = h * (0.052 + r() * 0.026) * (fein ? 0.8 : 1), ax = norm(plus(plus(d, [0, -0.35, 0]), [r() - 0.5, r() - 0.5, r() - 0.5], 0.9)), qu = norm(kreuz(ax, d)), n0 = norm(plus(plus(d, [0, 0.35, 0]), [r() - 0.5, r() - 0.5, r() - 0.5], 0.35)), hoch = klemme((o[1] / h - 0.35) / 0.6), f = mix3(d0, d1, klemme(0.12 + hoch * 0.55 + r() * 0.38 + d[1] * 0.12 - (innen ? 0.3 : 0)));
         const m = plus(o, ax, L * 0.45), i0 = l.punkt(plus(o, ax, -L * 0.1), n0, mal3(f, 0.86)), i1 = l.punkt(plus(plus(m, qu, L * 0.36), d, -L * 0.05), n0, f), i2 = l.punkt(plus(plus(o, ax, L), d, -L * 0.16), n0, mal3(f, 1.06)), i3 = l.punkt(plus(plus(m, qu, -L * 0.36), d, -L * 0.05), n0, f); l.drei(i0, i1, i2); l.drei(i0, i2, i3);
@@ -95,9 +95,44 @@
     }
     b.mal('#ffffff', 'glatt', { durch: 0.5, rau: 0.55, tief: 0 }); l.in(b); b.windig(0, (x, y) => 0.24 * klemme(y / h) ** 1.6); const g = b.fertig(), f = g.attributes.farbe.array, p = g.attributes.position; for (let i = 0; i < p.count; i++) f[i * 4 + 3] = 255 * misch(0.3, 1, klemme(p.getY(i) / h / 0.8) ** 1.1); g.userData.gebacken = true; return g;
   };
-  const blume = (saat, farbe, mitte = '#f3c33c', { h = 0.052, blaetter = 6, gross = 0.0105 } = {}) => {
-    const b = new Bau(saat), r = b.r; for (let j = 0; j < 3; j++) { const a = j * 2.1 + r(), x = Math.cos(a) * 0.013, z = Math.sin(a) * 0.013, H = h * (0.75 + r() * 0.45), nx = (r() - 0.5) * 0.7, nz = (r() - 0.5) * 0.7; b.mal('#4c8a3c', 'glatt', { durch: 0.4, tief: 0 }).schlauch([[x * 0.4, 0, z * 0.4], [x, H * 0.6, z], [x + nx * 0.01, H, z + nz * 0.01]], 0.0012, { n: 3, kappen: false }); const l = laub(), f = farbton(farbe); for (let k = 0; k < blaetter; k++) { const w2 = (k / blaetter) * PI2, d = [Math.cos(w2), 0.28, Math.sin(w2)], q = [-Math.sin(w2), 0, Math.cos(w2)], n0 = [0, 1, 0], i0 = l.punkt([0, 0, 0], n0, mal3(f, 0.8)), i1 = l.punkt(plus(mal3(d, gross * 0.62), q, gross * 0.36), n0, f), i2 = l.punkt(mal3(d, gross), n0, mal3(f, 1.08)), i3 = l.punkt(plus(mal3(d, gross * 0.62), q, -gross * 0.36), n0, f); l.drei(i0, i2, i1); l.drei(i0, i3, i2); } b.mal('#ffffff', 'glatt', { durch: 0.5, rau: 0.7, tief: 0 }); l.in(b, { x: x + nx * 0.01, y: H, z: z + nz * 0.01, rx: nz * 0.8, rz: -nx * 0.8 }); b.mal(mitte, 'glatt', { rau: 0.8, tief: 0 }).kugel(gross * 0.3, { x: x + nx * 0.01, y: H + gross * 0.1, z: z + nz * 0.01, nx: 5, ny: 3 }); }
-    b.windig(0, (x, y) => 0.22 * klemme(y / h) ** 1.5); const g = b.fertig(); g.userData.gebacken = true; return g;
+  /* Blüten für die Nähe. zahl, lang, breit: Blütenblätter, form: ihre Breite an drei Stellen, hoch: Anstieg innen und außen, kerbe: Einschnitt an der Spitze (kleiner als 0: spitz),
+     farben: von innen nach außen, mitte: Farbe, Halbmesser und Höhe des Köpfchens, staub: Zahl der Staubfäden */
+  const BLUETEN = {
+    rosa: { zahl: 5, lang: 1.2, breit: 0.45, form: [0.52, 1, 0.8], hoch: [0.6, 0.02], kerbe: 0.17, farben: ['#fff6fa', '#e07ab9', '#ef9bcf'], mitte: ['#e5cf5a', 0.15, 0.8], staub: 8 },
+    weiss: { zahl: 16, lang: 1.25, breit: 0.13, form: [0.85, 1, 0.72], hoch: [0.24, -0.18], kerbe: -0.05, farben: ['#e6e4cf', '#fbfaf6', '#ffffff'], mitte: ['#f2b41e', 0.36, 0.55] },
+    gelb: { zahl: 5, lang: 1.02, breit: 0.52, form: [0.7, 1, 0.6], hoch: [0.95, 0.3], kerbe: -0.05, farben: ['#c98608', '#ffcb1f', '#ffe05a'], mitte: ['#a9b23c', 0.17, 1], staub: 13, rau: 0.35 },
+    blau: { zahl: 5, lang: 1.15, breit: 0.38, form: [0.8, 1, 0.55], hoch: [1.3, 0.2], kerbe: -0.2, farben: ['#d9dcff', '#7a80ea', '#8f94f4'], mitte: ['#f4f0d8', 0.13, 1.2] },
+    mohn: { zahl: 5, lang: 1.12, breit: 0.82, form: [0.66, 1, 0.62], hoch: [0.95, 0.35], kerbe: -0.06, kraus: 0.16, farben: ['#2b1214', '#e2301f', '#fb5f3d'], mitte: ['#5c6b3a', 0.19, 1], staub: 15, faden: '#1d1418' },
+    korb: { zahl: 9, lang: 1.35, breit: 0.28, form: [0.35, 0.72, 1], hoch: [0.65, 0.2], kerbe: 0.24, farben: ['#3a48b8', '#4f6fe8', '#7390f8'], mitte: ['#5b3a94', 0.2, 1.1], staub: 12, faden: '#6a3fb0', kelch: 0.34 },
+  }, STIELBLATT = { lang: 1.9, breit: 0.2, form: [0.9, 1, 0.62], hoch: [1.3, 0.1], kerbe: -0.45, farben: ['#41692f', '#587f3a', '#86a552'] };
+  /** Ein gewölbtes Blatt in Richtung w: von der Wurzel über drei Reihen bis zur Spitze, die Mitte liegt tiefer als die Ränder */
+  const blatt = (l, r, w, gross, o, wo = [0, 0, 0]) => {
+    const d = [Math.cos(w), 0, Math.sin(w)], q = [-d[2], 0, d[0]], [f0, f1, f2] = o.farben.map(farbton), reihen = []; let x = 0, y = 0;
+    const i0 = l.punkt(wo, [0, 1, 0], f0); o.form.forEach((form, k) => {
+      const u = [0.36, 0.72, 1][k], steil = Math.atan(misch(...o.hoch, u)), weit = (k < 2 ? 0.36 : 0.28) * o.lang * gross, b = o.breit * gross * form, n = [-d[0] * Math.sin(steil), Math.cos(steil), -d[2] * Math.sin(steil)]; x += Math.cos(steil) * weit; y += Math.sin(steil) * weit;
+      const f = k < 2 ? mix3(f1, f2, k * 0.5) : f2, ort = (v, vor) => plus(plus(plus(wo, d, x * vor), q, v * b), [0, 1, 0], y + (v ? b * (0.16 + (r() - 0.3) * (o.kraus || 0) * 2) : 0));
+      reihen.push([l.punkt(ort(-1, 1), norm(plus(n, q, 0.4)), f), l.punkt(ort(0, k < 2 ? 1 : 1.08 - o.kerbe), n, mal3(f, 0.88)), l.punkt(ort(1, 1), norm(plus(n, q, -0.4)), f)]);
+    });
+    const [a] = reihen; l.drei(i0, a[1], a[0]); l.drei(i0, a[2], a[1]); for (let k = 1; k < 3; k++) for (const e of [0, 1]) { const [u, v, s, t] = [reihen[k - 1][e], reihen[k - 1][e + 1], reihen[k][e], reihen[k][e + 1]]; l.drei(u, v, s); l.drei(v, t, s); }
+  };
+  /** Drei Stiele mit Blüte. art: Fassung für die Nähe, sonst einfache Sterne. Die Köpfe stehen in beiden am selben Ort */
+  const blume = (saat, farbe, mitte = '#f3c33c', { h = 0.052, blaetter = 6, gross = 0.0105, art } = {}) => {
+    const b = new Bau(saat), r = b.r, o = BLUETEN[art], koepfe = [0, 1, 2].map((j) => { const a = j * 2.1 + r(); return { x: Math.cos(a) * 0.013, z: Math.sin(a) * 0.013, H: h * (0.75 + r() * 0.45), nx: (r() - 0.5) * 0.7, nz: (r() - 0.5) * 0.7 }; });
+    for (const { x, z, H, nx, nz } of koepfe) {
+      const stiel = [[x * 0.4, 0, z * 0.4], [x, H * 0.6, z], [x + nx * 0.01, H, z + nz * 0.01]], kopf = { x: stiel[2][0], y: H, z: stiel[2][2], rx: nz * 0.8, rz: -nx * 0.8 }, l = laub(); b.mal(o ? '#567f3c' : '#4c8a3c', 'glatt', { durch: 0.4, tief: 0 }).schlauch(stiel, o ? (u) => 0.0013 - u * 0.0005 : 0.0012, { n: o ? 5 : 3, stufen: o ? 5 : 0, kappen: false });
+      if (!o) {
+        const f = farbton(farbe); for (let k = 0; k < blaetter; k++) { const w2 = (k / blaetter) * PI2, d = [Math.cos(w2), 0.28, Math.sin(w2)], q = [-Math.sin(w2), 0, Math.cos(w2)], n0 = [0, 1, 0], i0 = l.punkt([0, 0, 0], n0, mal3(f, 0.8)), i1 = l.punkt(plus(mal3(d, gross * 0.62), q, gross * 0.36), n0, f), i2 = l.punkt(mal3(d, gross), n0, mal3(f, 1.08)), i3 = l.punkt(plus(mal3(d, gross * 0.62), q, -gross * 0.36), n0, f); l.drei(i0, i2, i1); l.drei(i0, i3, i2); }
+        b.mal('#ffffff', 'glatt', { durch: 0.5, rau: 0.7, tief: 0 }); l.in(b, kopf); b.mal(mitte, 'glatt', { rau: 0.8, tief: 0 }).kugel(gross * 0.3, { x: kopf.x, y: H + gross * 0.1, z: kopf.z, nx: 5, ny: 3 }); continue;
+      }
+      const w0 = r() * PI2, gruen = laub(); for (let k = 0; k < o.zahl; k++) blatt(l, r, w0 + ((k + (r() - 0.5) * 0.22) / o.zahl) * PI2, gross * (0.92 + r() * 0.16), o, [0, (k % 2) * gross * 0.03, 0]);
+      for (let k = 0; k < 3; k++) { const u = [0, 0.3, 0.62][k], w = w0 + k * 2.4; blatt(gruen, r, w, gross * (1.15 - u * 0.7), STIELBLATT, k < 2 ? mix3(stiel[0], stiel[1], u / 0.6) : stiel[1]); }
+      b.mal('#ffffff', 'glatt', { durch: 0.5, rau: o.rau || 0.7, tief: 0 }); l.in(b, kopf); b.mal('#ffffff', 'glatt', { durch: 0.4, rau: 0.6, tief: 0 }); gruen.in(b);
+      b.in(kopf, () => {
+        const [f, dick, hoch] = o.mitte; b.mal('#5d8f45', 'glatt', { rau: 0.75, tief: 0 }).kugel(gross * (o.kelch || 0.19), { y: -gross * (o.kelch || 0.19) * 0.7, nx: 7, ny: 4 }); b.mal(f, 'glatt', { rau: 0.8, tief: 0 }).kugel(gross * dick, { y: gross * 0.08, nx: 9, ny: 5, s: [1, hoch, 1] });
+        b.mal(o.faden || '#f0bd34', 'glatt', { rau: 0.8, tief: 0 }); for (let k = 0; k < (o.staub || 0); k++) { const w = k * 2.4 + r() * 0.4, weit = gross * (0.2 + (k % 3) * 0.07), auf = gross * (0.44 - (k % 3) * 0.08), e = [Math.cos(w) * weit, auf, Math.sin(w) * weit]; b.schlauch([[e[0] * 0.4, gross * 0.05, e[2] * 0.4], e], gross * 0.022, { n: 3, kappen: false }).kugel(gross * 0.05, { x: e[0], y: e[1], z: e[2], nx: 4, ny: 3 }); }
+      });
+    }
+    b.windig(0, (x, y) => 0.22 * klemme(y / h) ** 1.5); const g = b.fertig(); if (o) { const f = g.attributes.farbe.array, p = g.attributes.position; for (let i = 0; i < p.count; i++) f[i * 4 + 3] = 255 * misch(0.35, 1, klemme(p.getY(i) / h / 0.6)); } g.userData.gebacken = true; return g; // zwischen den Halmen ist es dunkler
   };
   const farn = (saat, h = 0.075) => {
     const b = new Bau(saat), r = b.r, l = laub(), f0 = farbton('#2f7038'), f1 = farbton('#86bd4c');
@@ -107,7 +142,7 @@
   /** Strauch aus Blättern um eine dunkle Füllung */
   const busch = (saat, h, farben = ['#41652f', '#8fa94e'], bluete, fein = false) => {
     const b = new Bau(saat), r = b.r, l = laub(), f0 = farbton(farben[0]), f1 = farbton(farben[1]), fb = bluete && farbton(bluete);
-    for (const [x, y, z, q] of [[0, 0.45, 0, 0.5], [0.42, 0.32, 0.12, 0.36], [-0.38, 0.34, 0.16, 0.38], [0.06, 0.3, -0.4, 0.34]]) { b.mal(farben[0], 'blatt', { durch: 0.1, tief: 0 }).kugel(h * q * 0.62, { x: x * h, y: y * h, z: z * h, nx: 7, ny: 4, s: [1, 0.9, 1] }); b.faerbe(b.punkte - 40, (a, c, e, f) => mal3(f, 0.55)); const n = (fein ? 330 : 190) * q; for (let i = 0; i < n; i++) { const cy = 1 - (1.7 * (i + 0.5)) / n, cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.4 + r(), d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], o = [x * h + d[0] * h * q * 0.95, y * h + d[1] * h * q * 0.88, z * h + d[2] * h * q * 0.95], ist = fb && r() < 0.34 && cy > -0.1, L = h * (ist ? 0.12 : 0.21) * (fein ? 0.74 + r() * 0.3 : 1), ax = norm(plus(d, [r() - 0.5, r() * 0.5, r() - 0.5], 1.2)), qu = norm(kreuz(ax, d)), n0 = norm(plus(d, [0, 0.4, 0])), f = ist ? fb : mix3(f0, f1, klemme(0.2 + cy * 0.4 + r() * 0.4));
+    for (const [x, y, z, q] of [[0, 0.45, 0, 0.5], [0.42, 0.32, 0.12, 0.36], [-0.38, 0.34, 0.16, 0.38], [0.06, 0.3, -0.4, 0.34]]) { b.mal(farben[0], 'blatt', { durch: 0.1, rau: 1, tief: 0 }).kugel(h * q * (fein ? 0.5 : 0.62), { x: x * h, y: y * h, z: z * h, nx: 7, ny: 4, s: [1, 0.9, 1] }); b.faerbe(b.punkte - 40, (a, c, e, f) => mal3(f, fein ? 0.3 : 0.55)); const n = (fein ? 470 : 190) * q; for (let i = 0; i < n; i++) { const cy = 1 - (1.7 * (i + 0.5)) / n, cq = Math.sqrt(Math.max(0, 1 - cy * cy)), a = i * 2.4 + r(), d = [Math.cos(a) * cq, cy, Math.sin(a) * cq], innen = fein && i % 3 === 0 ? 0.52 + r() * 0.26 : 1, o = [x * h + d[0] * h * q * 0.95 * innen, y * h + d[1] * h * q * 0.88 * innen, z * h + d[2] * h * q * 0.95 * innen], ist = fb && r() < 0.34 && cy > -0.1 && innen === 1, L = h * (ist ? 0.12 : 0.21) * (fein ? 0.74 + r() * 0.3 : 1), ax = norm(plus(d, [r() - 0.5, r() * 0.5, r() - 0.5], 1.2)), qu = norm(kreuz(ax, d)), n0 = norm(plus(d, [0, 0.4, 0])), f = ist ? fb : mal3(mix3(f0, f1, klemme(0.2 + cy * 0.4 + r() * 0.4)), innen < 1 ? 0.62 : 1);
       if (fein && !ist) { // aus der Nähe: spitzes, an der Mittelrippe gefaltetes Blatt
         const ort = (u, s, tief) => plus(plus(plus(o, ax, L * u), qu, L * s), n0, L * tief), links = norm(plus(n0, qu, -0.45)), rechts = norm(plus(n0, qu, 0.45));
         const p = [[0, 0, 0, n0, 0.8], [0.52, 0, 0.02, n0, 0.9], [1, 0, -0.1, n0, 1.08], [0.3, 0.25, 0.07, links, 0.98], [0.66, 0.2, 0.05, links, 1.04], [0.3, -0.25, 0.07, rechts, 0.98], [0.66, -0.2, 0.05, rechts, 1.04]].map(([u, s, tief, nn, hell]) => l.punkt(ort(u, s, tief), nn, mal3(f, hell)));
@@ -140,8 +175,9 @@
       wald: netz(welt, 'gras-h', () => halme(4, { n: 6, h: 0.046, farben: wald, breit: 0.006 })), waldN: netz(welt, 'gras-hn', () => halme(4, { n: 12, h: 0.048, farben: wald, breit: 0.0044, glieder: 3 })),
       wild: netz(welt, 'gras-x', () => halme(5, { n: 7, h: 0.058, farben: gras, breit: 0.0052, neig: 0.7 })), duene: netz(welt, 'gras-d', () => halme(6, { n: 12, h: 0.105, farben: ['#7d8a4c', '#cfc67c'], breit: 0.0042, weit: 0.026, neig: 0.75, glieder: 3 })),
       korn: netz(welt, 'korn', () => korn(8, { n: 4, fein: false })), kornN: netz(welt, 'kornn', () => korn(8, { n: 5, fein: true })),
-      farn: netz(welt, 'farn', () => farn(5)), schilf: netz(welt, 'schilf', () => schilf(6)), rosa: netz(welt, 'blume-r', () => blume(1, '#e98fc6')), weiss: netz(welt, 'blume-w', () => blume(2, '#fbfaf4')), gelb: netz(welt, 'blume-g', () => blume(3, '#ffd23f', '#e08a1c')), blau: netz(welt, 'blume-b', () => blume(4, '#7d86f0')), mohn: netz(welt, 'blume-m', () => blume(5, '#f0442f', '#2b1a16', { h: 0.15, blaetter: 5, gross: 0.014 })), korb: netz(welt, 'blume-k', () => blume(6, '#4f6fe8', '#25346e', { h: 0.145, blaetter: 7, gross: 0.011 })),
+      farn: netz(welt, 'farn', () => farn(5)), schilf: netz(welt, 'schilf', () => schilf(6)),
     };
+    for (const [art, saat, farbe, mitte, mehr] of [['rosa', 1, '#e98fc6'], ['weiss', 2, '#fbfaf4'], ['gelb', 3, '#ffd23f', '#e08a1c'], ['blau', 4, '#7d86f0'], ['mohn', 5, '#f0442f', '#2b1a16', { h: 0.15, blaetter: 5, gross: 0.014 }], ['korb', 6, '#4f6fe8', '#25346e', { h: 0.145, blaetter: 7, gross: 0.011 }]]) { g[art] = netz(welt, 'blume-' + art, () => blume(saat, farbe, mitte, mehr)); g[art + 'N'] = netz(welt, 'blume-' + art + 'n', () => blume(saat, farbe, mitte, { ...mehr, art })); }
     const baum = { a: netz(welt, 'fichte-a', () => fichte(11, 0.62)), aN: netz(welt, 'fichte-an', () => fichte(11, 0.62, { fein: true })), b: netz(welt, 'fichte-b', () => fichte(12, 0.5, { ton: 0.45 })), bN: netz(welt, 'fichte-bn', () => fichte(12, 0.5, { ton: 0.45, fein: true })), c: netz(welt, 'fichte-c', () => fichte(13, 0.32, { dicht: 0.75, ton: 0.8 })), cN: netz(welt, 'fichte-cn', () => fichte(13, 0.32, { dicht: 0.75, ton: 0.8, fein: true })), k: netz(welt, 'kiefer-a', () => kiefer(14, 0.6)), k2: netz(welt, 'kiefer-b', () => kiefer(18, 0.48)), l: netz(welt, 'laub-a', () => laubbaum(15, 0.46)), lN: netz(welt, 'laub-an', () => laubbaum(15, 0.46, { fein: true })), l2: netz(welt, 'laub-b', () => laubbaum(19, 0.4, { farben: ['#627a2c', '#c6bf58'] })), l2N: netz(welt, 'laub-bn', () => laubbaum(19, 0.4, { farben: ['#627a2c', '#c6bf58'], fein: true })), i: netz(welt, 'birke', () => laubbaum(16, 0.52, BIRKE)), iN: netz(welt, 'birke-n', () => laubbaum(16, 0.52, { ...BIRKE, fein: true })) };
     const strauch = {}; for (const [k, ...wie] of [['gruen', 21, 0.085, undefined, undefined], ['heide', 22, 0.06, ['#5d5a34', '#87804c'], '#a8699c'], ['ginster', 23, 0.085, ['#4d6430', '#869148'], '#f2c33a'], ['duerr', 24, 0.06, ['#8a6a3c', '#c2a062'], undefined]]) { strauch[k] = netz(welt, 'busch-' + k, () => busch(...wie)); strauch[k + 'N'] = netz(welt, 'busch-' + k + 'n', () => busch(...wie, true)); }
     U.wo = new Map(); let halme2 = 0;
@@ -174,7 +210,7 @@
         const [was, wer] = k.split('-'), geo = was === 'baum' ? baum[wer] : was === 'busch' ? strauch[wer] : g[k], nah = was === 'baum' ? baum[wer + 'N'] : was === 'busch' ? strauch[wer + 'N'] : g[k + 'N'], klein = !['baum', 'busch'].includes(was) && k !== 'korn';
         // zufällige Reihenfolge, damit aus der Ferne ein Teil genügt
         for (let i = liste.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [liste[i], liste[j]] = [liste[j], liste[i]]; }
-        setze(welt, insel, geo, liste, { name: k, nah, ab: was === 'busch' ? 2 : 1, stoff: klein || k === 'korn' ? stoffe.zart : stoffe.laub, schatten: !klein || k === 'schilf' });
+        setze(welt, insel, geo, liste, { name: k, nah, ab: was === 'busch' ? 2 : BLUETEN[k] ? 1.4 : 1, stoff: klein || k === 'korn' ? stoffe.zart : stoffe.laub, schatten: !klein || k === 'schilf' });
       }
     }
     // Feldraine und Strand: Büschel, Sträucher und Dünengras auf neutralem Boden (Feldnummer 0 kennt keinen Ertrag)
@@ -183,5 +219,5 @@
     setze(welt, insel, g.wild, l.wild, { stoff: stoffe.zart, schatten: false }); setze(welt, insel, g.duene, l.duene, { stoff: stoffe.zart }); setze(welt, insel, strauch.ginster, l.strauch, { stoff: stoffe.laub, nah: strauch.ginsterN, ab: 2 });
   };
   U.raeumePflanzen = () => { lager.forEach((g) => g.dispose()); lager.clear(); };
-  Object.assign(U, { laub, setze, netzAus: netz, mix3, mal3, norm3: norm, kreuz3: kreuz, plus3: plus, busch, halme });
+  Object.assign(U, { laub, setze, blume, netzAus: netz, mix3, mal3, norm3: norm, kreuz3: kreuz, plus3: plus, busch, halme });
 })();
