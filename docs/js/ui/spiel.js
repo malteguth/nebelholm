@@ -175,7 +175,7 @@
       if (s.phase === 'ende') t = `${s.spieler[s.sieger].name} hat gewonnen`;
       else if (ich() == null) t = `Du schaust zu, ${name} ist dran`;
       else if (m.abwerfen) t = `Die Raubritter nehmen dir ${m.abwerfen} Karten. Tipp an, was du abgibst.`;
-      else if (s.phase === 'abwurf') t = schau.haupt?.t === 'abwurf' ? '' : `${NH.wer(s).map((p) => s.spieler[p].name).join(' und ')} ${NH.wer(s).length > 1 ? 'geben' : 'gibt'} Karten ab`;
+      else if (s.phase === 'abwurf') t = schau.haupt?.t === 'abwurf' ? '' : `${namen(NH.wer(s))} ${NH.wer(s).length > 1 ? 'geben' : 'gibt'} Karten ab`;
       else if (m.bauFertig && !bauModus) t = 'Bauphase: kurz bauen, ohne Handel';
       else if (m.bauFertig) t = bauFrage();
       else if (s.phase === 'zwischenbau') t = !schau.tafel.hidden ? '' : `${namen(NH.wer(s))} ${NH.wer(s).length > 1 ? 'dürfen' : 'darf'} noch bauen`;

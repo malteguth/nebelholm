@@ -838,13 +838,20 @@
       }
     },
 
-    /** Will ein Computer auf ein offenes Angebot oder eine Anfrage antworten? Liefert die Aktion oder null. */
-    reaktion(s, optionen) {
+    /** Welcher Computer soll auf ein offenes Angebot oder eine Anfrage antworten? Braucht keine Handkarten,
+        geht also auch mit der Sicht eines Mitspielers. Liefert {t, p} oder null. */
+    gefragt(s) {
       const wer = was => s.spieler.findIndex((q, i) => q.typ === 'bot' && NH.moeglich(s, i)[was]);
       const a = s.angebot ? wer('antworten') : -1;
-      if (a >= 0) return { t: 'antwort', p: a, ja: !!NH.bot.antwort(s, a, optionen) };
+      if (a >= 0) return { t: 'antwort', p: a };
       const f = s.anfrage ? wer('anfrageAntworten') : -1;
-      return f >= 0 ? { t: 'anfrageAntwort', p: f, ja: !!NH.bot.auskunft(s, f, optionen) } : null;
+      return f >= 0 ? { t: 'anfrageAntwort', p: f } : null;
+    },
+
+    /** Dasselbe mit der Antwort des Computers. Nur mit dem vollständigen Stand. Liefert die Aktion oder null. */
+    reaktion(s, optionen) {
+      const f = NH.bot.gefragt(s);
+      return f && Object.assign(f, { ja: !!(f.t === 'antwort' ? NH.bot.antwort : NH.bot.auskunft)(s, f.p, optionen) });
     },
 
     /** Ja sagt er, wenn ihm ein Tausch eins zu eins gegen irgendeinen Rohstoff helfen würde. */

@@ -76,7 +76,8 @@
       this.schlange = this.schlange
         .then(() => this.ansicht && !this.zu && this.ansicht.zeige(neu, alt))
         .catch((e) => console.error(e))
-        .then(() => { if (this.s === neu && !this.zu) this.weiter(); });
+        .then(() => { if (this.s === neu && !this.zu) this.weiter(); })
+        .catch((e) => console.error(e)); // sonst würde der nächste Stand nicht gezeigt
       return this.schlange;
     }
     merke() { merk.schreib('lokal', this.s.phase === 'ende' ? null : { s: this.s, stufe: this.stufe }); }
@@ -85,7 +86,8 @@
     /** Welcher Computer ist als Nächster gefragt? */
     naechsterBot() {
       const s = this.s, bot = (i) => s.spieler[i].typ === 'bot';
-      const r = NH.bot.reaktion(s, { stufe: this.stufe });
+      // Online kennt dieses Gerät die Karten der Computer nicht. Es sieht nur, wer gefragt ist, die Antwort berechnet der Server.
+      const r = this.modus === 'online' ? NH.bot.gefragt(s) : NH.bot.reaktion(s, { stufe: this.stufe });
       if (r) return { p: r.p, antwort: r };
       const p = NH.wer(s).find(bot);
       return p == null ? null : { p };
@@ -120,7 +122,7 @@
     }
     /** Falls ein Computerzug je abgelehnt würde, beendet er seinen Zug, statt die Partie anzuhalten. */
     notzug(p) {
-      for (const t of ['angebotWeg', 'zugEnde', 'wuerfeln']) { try { return NH.anwenden(this.s, { t, p, z: salz() }); } catch { /* nächster Versuch */ } }
+      for (const t of ['angebotWeg', 'zugEnde', 'bauFertig', 'wuerfeln']) { try { return NH.anwenden(this.s, { t, p, z: salz() }); } catch { /* nächster Versuch */ } }
       return this.s;
     }
     planeOnline(ms) {

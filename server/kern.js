@@ -151,6 +151,7 @@ export function baueServer(NH, lager, melde) {
         nurWirt(p, h); nurOffen(p);
         const x = p.plaetze[platz];
         if (!x || platz === 0) nein('Diesen Platz kannst du nicht ändern.');
+        if (x.typ === 'mensch') nein('Auf diesen Platz hat sich gerade jemand gesetzt.', 'vergeben');
         p.plaetze[platz] = typ === 'bot' ? { crew: x.crew, typ: 'bot', name: name(n) || 'Computer' } : { crew: x.crew, typ: 'frei', name: '' };
       }), h);
     },

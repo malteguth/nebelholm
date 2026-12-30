@@ -91,10 +91,10 @@
       const s = this.stand(), ich = this.ich(), fremd = s.dran !== ich && s.phase !== 'ende';
       let e = this.haupt;
       const frisch = performance.now() < (this.bisWann || 0);
-      if (e && !frisch && (!fremd || (e.zug !== s.zug))) e = this.haupt = null;
+      const baueSelbst = s.phase === 'zwischenbau' && NH.wer(s).includes(ich); // dann muss die Insel frei bleiben
+      if (e && !frisch && (!fremd || baueSelbst || (e.zug !== s.zug))) e = this.haupt = null;
       const rueckschau = !e && !fremd ? this.rueckschau(s, ich) : [];
-      const selbst = !e && s.phase === 'zwischenbau' && NH.wer(s).includes(ich); // steht dann schon im Hinweis
-      this.tafel.hidden = (!e && !fremd && !rueckschau.length) || selbst || s.phase === 'ende';
+      this.tafel.hidden = (!e && !fremd && !rueckschau.length) || (!e && baueSelbst) || s.phase === 'ende'; // die eigene Bauphase steht schon im Hinweis
       this.tafel.classList.toggle('rueckschau', rueckschau.length > 0);
       if (this.tafel.hidden) { leere(this.tafel); return false; }
       if (rueckschau.length) {
