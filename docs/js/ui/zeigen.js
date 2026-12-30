@@ -18,7 +18,7 @@
   const tempoName = (t) => (Object.hasOwn(TEMPO, t) ? t : 'normal');
   /** So lange soll nachwirken, was zuletzt geschah, bevor der nächste Computer etwas tut */
   const NACHHALL = { bau: 1000, gruendung: 700, wurf: 500, nebel: 1500, raub: 900, abwurf: 500, logbuch: 500, logbuchKauf: 500, kontor: 900, handel: 1000, modul: 700 };
-  const DENKEN = { wurf: 1000, zug: 950, gruendung: 800, nebel: 1100, raub: 900, abwurf: 600, bautrupp: 800 };
+  const DENKEN = { wurf: 1000, zug: 950, gruendung: 800, nebel: 1100, raub: 900, abwurf: 600, bautrupp: 800, zwischenbau: 450 };
   const pause = (s, tempo, antwort) => {
     const letzte = Math.max(0, ...s.log.slice(-3).filter((e) => e.zug === s.zug).map((e) => NACHHALL[e.t] || 0));
     return Math.round(((antwort ? 700 : DENKEN[s.phase] || 800) + (antwort ? 0 : letzte)) * TEMPO[tempoName(tempo)].denken);
@@ -38,7 +38,7 @@
       case 'kontor': return marke(e.nimm, 34);
       case 'handel': return sym.tausch;
       case 'anfrage': return marke(e.rohstoff, 34);
-      case 'modul': return e.ereignis ? sym.blitz : e.nimm ? marke(Object.keys(e.nimm)[0], 34) : sym.blitz;
+      case 'modul': return e.zahlen ? `<svg viewBox="-40 -40 80 80">${G.zahl(8)}</svg>` : e.ereignis ? sym.blitz : e.nimm ? marke(Object.keys(e.nimm)[0], 34) : sym.blitz;
       case 'laengster': case 'lautestes': case 'sieg': return sym.ziel;
       default: return '';
     }
@@ -93,7 +93,8 @@
       const frisch = performance.now() < (this.bisWann || 0);
       if (e && !frisch && (!fremd || (e.zug !== s.zug))) e = this.haupt = null;
       const rueckschau = !e && !fremd ? this.rueckschau(s, ich) : [];
-      this.tafel.hidden = (!e && !fremd && !rueckschau.length) || s.phase === 'ende';
+      const selbst = !e && s.phase === 'zwischenbau' && NH.wer(s).includes(ich); // steht dann schon im Hinweis
+      this.tafel.hidden = (!e && !fremd && !rueckschau.length) || selbst || s.phase === 'ende';
       this.tafel.classList.toggle('rueckschau', rueckschau.length > 0);
       if (this.tafel.hidden) { leere(this.tafel); return false; }
       if (rueckschau.length) {
@@ -102,8 +103,9 @@
         leere(this.tafel, h('b', null, 'Seit deinem Zug'), h('div.schritte', null, this.schritte(rueckschau, s, null)));
         return true;
       }
-      const p = e?.p ?? s.dran, q = s.spieler[p], c = G.crews[q.crew];
-      const satz = !e ? `${q.name} ist dran` : e.t === 'ansage' ? e.text : ui.satz(e, s, ich).replace(/\.$/, '');
+      const baut = !e && s.phase === 'zwischenbau' ? NH.wer(s) : null; // Bauphase der anderen
+      const p = e?.p ?? (baut ? baut[0] : s.dran), q = s.spieler[p], c = G.crews[q.crew];
+      const satz = baut ? `${q.name} darf noch bauen` : !e ? `${q.name} ist dran` : e.t === 'ansage' ? e.text : ui.satz(e, s, ich).replace(/\.$/, '');
       const zug = s.zug ? s.log.filter((x) => x.zug === s.zug && !STUMM.includes(x.t)) : [];
       const reihe = (this.nachgeholt || zug).slice(-7);
       this.tafel.style.setProperty('--crew', c.farbe);
@@ -113,7 +115,7 @@
       this.tafel.classList.toggle('mitschritten', schritte.length > 0);
       leere(this.tafel,
         h('i.tafelwappen', { html: ui.emblem(q, 40) }),
-        h('div.tafeltext', null, h('b', null, satz), e && this.rest && h('small', null, this.rest), !e && h('small', null, q.typ === 'bot' ? 'überlegt …' : 'ist am Zug')),
+        h('div.tafeltext', null, h('b', null, satz), e && this.rest && h('small', null, this.rest), !e && h('small', null, baut ? 'Bauphase nach dem Zug, ohne Handel' : q.typ === 'bot' ? 'überlegt …' : 'ist am Zug')),
         e && e.t !== 'ansage' && h('i.tafelbild', { html: bildZu(e, s) }),
         schritte.length > 0 && h('div.schritte', { 'aria-hidden': 'true' }, schritte));
       return true;

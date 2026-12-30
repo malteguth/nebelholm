@@ -37,9 +37,10 @@
     };
     const ticker = h('p.ticker');
     const tonTaste = h('button.rund', { type: 'button', onclick: () => ton.fenster() });
+    const siebener = h('button.siebener', { type: 'button', hidden: true, onclick: () => { const z = NH.zahlenwechsel(s), n = z.von - z.n; meldung(`Noch ${n} ${n === 1 ? 'Sieben' : 'Siebener'}, dann werden alle Zahlen neu gemischt.`); } });
     const kopf = h('header.spielkopf', null,
       h('button.rund', { type: 'button', 'aria-label': 'Menü', html: sym.menue, onclick: menue }),
-      ticker, tonTaste,
+      ticker, siebener, tonTaste,
       h('button.rund.plantaste.nur-schmal', { type: 'button', 'aria-label': 'Bauplan', title: 'Bauplan', html: planBild, onclick: () => bauplanBlatt() }));
     const leiste = h('div.spielerleiste');
     const wuerfel = h('button.wuerfel', { type: 'button', 'aria-label': 'Würfeln', onclick: () => { if (m?.wuerfeln && !sperre) haupt(); } });
@@ -80,13 +81,20 @@
     function male() {
       m = NH.moeglich(s, ich() ?? -1);
       brett.zeige(s);
-      schau.male(); maleLeiste(); maleHand(); maleWahl(); maleTasten(); maleHinweis(); maleAngebot(); maleWuerfel(); maleLog(); maleEreignis();
+      schau.male(); maleLeiste(); maleHand(); maleWahl(); maleTasten(); maleHinweis(); maleAngebot(); maleWuerfel(); maleLog(); maleEreignis(); maleSiebener();
       ticker.textContent = (schau.tafel.hidden || !s.zug) && tickerText || (s.zug ? `Runde ${Math.ceil(s.zug / s.spieler.length)}` : 'Gründung');
       el.classList.toggle('amzug', NH.wer(s).includes(ich()));
     }
 
+    /** Sonderregel „Neue Zahlen“: wie viele Siebener schon gefallen sind */
+    function maleSiebener() {
+      const z = NH.zahlenwechsel(s);
+      siebener.hidden = !z || s.phase === 'ende';
+      if (z) { leere(siebener, h('b', null, '7'), `${z.n}/${z.von}`); siebener.setAttribute('aria-label', `${z.n} von ${z.von} Siebenern bis zum Neumischen der Zahlen`); }
+    }
+
     function maleLeiste() {
-      leiste.style.setProperty('--n', s.spieler.length);
+      leiste.style.setProperty('--n', s.spieler.length > 4 ? 3 : s.spieler.length); // zu fünft und zu sechst in zwei Reihen
       const w = NH.wer(s);
       leere(leiste, s.spieler.map((q, p) => {
         const pk = NH.punkte(s, p), c = G.crews[q.crew];
@@ -123,7 +131,7 @@
 
     function maleWahl() {
       let w = null;
-      if (!sperre && !decke && ich() != null && (s.dran === ich())) {
+      if (!sperre && !decke && ich() != null && (s.dran === ich() || m.bauFertig)) {
         if (m.gruendung) w = { art: m.gruendung === 'huette' ? 'ecke' : 'kante', orte: m.orte[m.gruendung], was: m.gruendung };
         else if (m.nebel.length) w = { art: 'feld', orte: m.nebel, was: 'nebel' };
         else if (s.phase === 'bautrupp' && m.frei.length) w = { art: 'kante', orte: m.frei, was: 'steg' };
@@ -150,6 +158,7 @@
       else if (bauModus) { text = 'Abbrechen'; klasse = 'hell'; }
       else if (m.wuerfeln) text = 'Würfeln';
       else if (m.zugEnde) text = 'Zug beenden';
+      else if (m.bauFertig) text = 'Fertig gebaut';
       else if (s.phase === 'bautrupp' && m.freiFertig && s.dran === ich()) text = 'Fertig';
       else { text = s.phase === 'ende' ? 'Ergebnis' : NH.wer(s).includes(ich()) ? 'Wähle aus' : 'Warten'; aus = s.phase !== 'ende'; klasse = 'hell'; }
       leere(tasten,
@@ -159,6 +168,7 @@
       if (m.module.length) tasten.append(h('div.modultasten', null, m.module.map((a) => h('button.knopf.hell.schmal', { type: 'button', disabled: sperre, onclick: () => modulAktion(a) }, a.titel))));
     }
 
+    const bauFrage = () => (auswahl != null ? 'Noch einmal tippen oder bestätigen' : bauModus === 'turm' ? 'Welche Siedlung wird zur Stadt?' : `Wohin mit ${bauModus === 'steg' ? 'dem Steg' : 'der Siedlung'}?`);
     function maleHinweis() {
       let t = '', extra = null;
       const dran = s.dran === ich(), name = s.spieler[s.dran]?.name;
@@ -166,6 +176,9 @@
       else if (ich() == null) t = `Du schaust zu, ${name} ist dran`;
       else if (m.abwerfen) t = `Die Raubritter nehmen dir ${m.abwerfen} Karten. Tipp an, was du abgibst.`;
       else if (s.phase === 'abwurf') t = schau.haupt?.t === 'abwurf' ? '' : `${NH.wer(s).map((p) => s.spieler[p].name).join(' und ')} ${NH.wer(s).length > 1 ? 'geben' : 'gibt'} Karten ab`;
+      else if (m.bauFertig && !bauModus) t = 'Bauphase: kurz bauen, ohne Handel';
+      else if (m.bauFertig) t = bauFrage();
+      else if (s.phase === 'zwischenbau') t = !schau.tafel.hidden ? '' : `${namen(NH.wer(s))} ${NH.wer(s).length > 1 ? 'dürfen' : 'darf'} noch bauen`;
       else if (!dran && s.angebot?.an && !NH.gefragt(s, ich())) t = `${name} fragt ${namen(s.angebot.an)} nach einem Tausch`;
       else if (!dran && !s.angebot && s.anfrage?.an && !NH.angefragt(s, ich())) t = `${name} fragt ${namen(s.anfrage.an)} nach einem Tausch`;
       else if (!dran) t = !schau.tafel.hidden ? '' : s.phase === 'gruendung' ? `${name} gründet` : `${name} ist dran`; // steht sonst schon auf der Tafel
@@ -174,7 +187,7 @@
       else if (s.phase === 'nebel') t = auswahl != null ? nebelText(auswahl) : 'Wohin sollen die Raubritter ziehen?';
       else if (s.phase === 'raub') { t = 'Wem ziehst du eine Karte ab?'; extra = m.raub.map((p) => h('button.knopf.hell.schmal', { type: 'button', onclick: () => pa.tue({ t: 'raub', opfer: p }) }, h('i', { html: emblem(s.spieler[p], 24) }), `${s.spieler[p].name} (${NH.handSumme(s.spieler[p].hand)})`)); }
       else if (s.phase === 'bautrupp') t = s.frei > 1 ? 'Zwei Stege sind gratis' : 'Noch ein Steg ist gratis';
-      else if (bauModus) t = auswahl != null ? 'Noch einmal tippen oder bestätigen' : bauModus === 'turm' ? 'Welche Siedlung wird zur Stadt?' : `Wohin mit ${bauModus === 'steg' ? 'dem Steg' : 'der Siedlung'}?`;
+      else if (bauModus) t = bauFrage();
       else if (s.phase === 'wurf') t = Object.values(m.logbuch).some(Boolean) ? 'Du bist dran. Würfle oder spiel zuerst eine Logbuchkarte' : 'Du bist dran';
       leere(hinweis, t && h('span', null, t), extra && h('div.auswahltasten', null, extra));
       hinweis.classList.toggle('leer', !t);
@@ -183,7 +196,8 @@
     function nebelText(f) {
       const opfer = new Set(NH.topo(s.karte).felder[f].ecken.map((e) => s.ecken[e]?.p).filter((p) => p != null));
       const andere = [...opfer].filter((p) => p !== ich()).map((p) => s.spieler[p].name);
-      return `${feldName(s, f)} ${andere.length ? 'trifft ' + andere.join(' und ') : 'trifft niemanden sonst'}${opfer.has(ich()) ? ', aber auch dich' : ''}`;
+      const ware = NH.anteilVon(s) !== undefined && opfer.size && NH.LAND[s.karte.felder[f].land].rohstoff; // Sonderregel Räuber-Anteil
+      return `${feldName(s, f)} ${andere.length ? 'trifft ' + andere.join(' und ') : 'trifft niemanden sonst'}${opfer.has(ich()) ? ', aber auch dich' : ''}${ware ? `. Dein Anteil: ${NAMEN[ware]}` : ''}`;
     }
 
     function maleAngebot() {
@@ -237,7 +251,7 @@
           const w = f.antworten[p];
           return w === true ? h('button.knopf.rot.schmal', { type: 'button', onclick: () => biete([p]) }, `${q.name}: Ja, Angebot machen`) : h('span.antwort', { klasse: w === false ? 'nein' : '' }, h('i', { html: emblem(q, 22) }), w === false ? 'Nein' : 'überlegt …');
         })),
-        h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => pa.tue({ t: 'anfrageZu', weg: true }) }, 'Schließen'), ja.length > 1 && h('button.knopf.hell.schmal', { type: 'button', onclick: () => biete(ja) }, ja.length === 2 ? 'Beiden anbieten' : 'Allen dreien anbieten'))));
+        h('div.auswahltasten', null, h('button.knopf.hell.schmal', { type: 'button', onclick: () => pa.tue({ t: 'anfrageZu', weg: true }) }, 'Schließen'), ja.length > 1 && h('button.knopf.hell.schmal', { type: 'button', onclick: () => biete(ja) }, ja.length === 2 ? 'Beiden anbieten' : `Allen ${{ 3: 'dreien', 4: 'vieren', 5: 'fünfen' }[ja.length]} anbieten`))));
     }
 
     let gezeigterWurf = '';
@@ -267,9 +281,9 @@
       if (was !== 'logbuch' && !q.vorrat[was]) return 'Nichts mehr im Vorrat';
       if (was === 'logbuch' && !anz(s.stapel)) return 'Der Stapel ist leer';
       if (summe(fehlt)) return `Es ${summe(fehlt) > 1 ? 'fehlen' : 'fehlt'} ${mengeText(fehlt)}`;
-      if (s.dran !== ich()) return 'Karten beisammen, warte auf deinen Zug';
+      if (s.dran !== ich() && !m.bauFertig) return 'Karten beisammen, warte auf deinen Zug';
       if (s.phase === 'wurf') return 'Karten beisammen, würfle zuerst';
-      if (s.phase !== 'zug') return 'Gerade nicht möglich';
+      if (s.phase !== 'zug' && !m.bauFertig) return 'Gerade nicht möglich';
       return was === 'turm' ? 'Dafür brauchst du zuerst eine Siedlung' : 'Gerade ist kein Platz frei';
     }
     function bauplanListe(danach) {
@@ -338,6 +352,8 @@
         } else if (e.t === 'raub' && !eilig) wege.push(flug(e.rohstoff && (e.p === ich() || e.opfer === ich()) ? marke(e.rohstoff, 34) : kartenRueck, ziel(e.opfer, e.rohstoff || 'holz'), ziel(e.p, e.rohstoff || 'holz'), { dauer: 900 * takt.flug, groesse: 30 }));
         else if (e.t === 'bau' && !eilig) bezahlt(e, e.was, brett.punkt(e.was === 'steg' ? 'kante' : 'ecke', e.ort));
         else if (e.t === 'abwurf' && !eilig && e.p !== ich()) { for (let i = 0; i < Math.min(e.n, 6); i++) karte(kartenRueck, ziel(e.p, 'holz'), brett.punkt('feld', s.nebel), i, { groesse: 26 }); }
+        else if (e.t === 'modul' && e.anteil != null && !eilig) stapel(e.nimm, () => brett.punkt('feld', e.anteil), (r) => ziel(e.p, r));
+        else if (e.t === 'modul' && e.zahlen && !eilig) await zeigeTafel(`<span class="zahlenschau">${[4, 9, 6, 11, 3].map((n) => `<svg viewBox="-40 -40 80 80">${G.zahl(n)}</svg>`).join('')}</span>`, 'Neue Zahlen!', 'Alle Zahlen sind neu gemischt. Schau, was deine Felder jetzt bringen.');
         else if (e.t === 'modul' && e.ereignis && !e.bald && !eilig) await zeigeEreignis(e.ereignis);
         else if (e.t === 'handel' && !eilig) { let i = 0; for (const [r, n] of Object.entries(e.gib)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.p, r), ziel(e.mit, r), { verzug: 80 * i++ })); for (const [r, n] of Object.entries(e.nimm)) for (let j = 0; j < n; j++) wege.push(flug(marke(r, 34), ziel(e.mit, r), ziel(e.p, r), { verzug: 80 * i++ })); }
         else if (e.t === 'kontor' && !eilig) { const n = stapel({ [e.gib]: e.kurs }, (r) => ziel(e.p, r), () => schau.mitte()); stapel({ [e.nimm]: 1 }, () => schau.mitte(), (r) => ziel(e.p, r), n + 2); }
@@ -398,8 +414,11 @@
     }
     async function zeigeEreignis(x) {
       const e = NH.inselereignis?.(s)?.jetzt;
-      if (e?.art !== x.art || !el.isConnected) return; // Ansicht inzwischen verlassen
-      const k = h('div.kartenblitz.ereignisblitz', null, h('div', null, h('div', { html: NH.ereignisbild(e.art) }), h('b', null, e.name), h('p', null, e.text)));
+      if (e?.art === x.art) await zeigeTafel(NH.ereignisbild(e.art), e.name, e.text);
+    }
+    async function zeigeTafel(bild, titel, text) {
+      if (!el.isConnected) return; // Ansicht inzwischen verlassen
+      const k = h('div.kartenblitz.ereignisblitz', null, h('div', null, h('div', { html: bild }), h('b', null, titel), h('p', null, text)));
       document.body.append(k);
       await warte(2600);
       k.classList.add('weg'); setTimeout(() => k.remove(), 260);
@@ -464,6 +483,7 @@
       if (m.wuerfeln) return pa.tue({ t: 'wuerfeln' });
       if (s.phase === 'bautrupp' && m.freiFertig) return pa.tue({ t: 'freiFertig' });
       if (m.zugEnde) return pa.tue({ t: 'zugEnde' });
+      if (m.bauFertig) return pa.tue({ t: 'bauFertig' });
     }
     async function baue(was) {
       if (was === 'logbuch') { if (await frage('Logbuchkarte kaufen?', 'Sie kostet 1 Schaf, 1 Stroh und 1 Stein.', 'Kaufen')) pa.tue({ t: 'logbuchKaufen' }); return; }
@@ -475,7 +495,7 @@
       const q = s.spieler[ich()], name = was === 'logbuch' ? 'eine Logbuchkarte' : { steg: 'einen Steg', huette: 'eine Siedlung', turm: 'eine Stadt' }[was];
       const fehlt = fehltFuer(was);
       if (summe(fehlt)) return meldung(`Für ${name} fehlt dir ${mengeText(fehlt)}.`);
-      if (s.dran !== ich()) return meldung('Bauen kannst du nur in deinem Zug.');
+      if (s.dran !== ich() && !m.bauFertig) return meldung(s.spieler.length > 4 ? 'Bauen kannst du in deinem Zug und in der Bauphase nach jedem Zug.' : 'Bauen kannst du nur in deinem Zug.');
       if (s.phase === 'wurf') return meldung('Würfle zuerst.');
       if (was !== 'logbuch' && !q.vorrat[was]) return meldung(`Du hast ${{ huette: 'keine Siedlung', turm: 'keine Stadt', steg: 'keinen Steg' }[was]} mehr im Vorrat.`);
       if (was === 'logbuch') return meldung('Der Logbuchstapel ist leer.');
@@ -498,7 +518,7 @@
       const f = s.karte.felder[i], l = NH.LAND[f.land];
       if (!l) return;
       const n = f.zahl ? 6 - Math.abs(7 - f.zahl) : 0;
-      meldung(l.rohstoff ? `${l.name} liefert ${NAMEN[l.rohstoff]} bei einer ${f.zahl} (${n} von 36 Würfen)${s.nebel === i ? '. Gerade lagern die Raubritter darauf.' : ''}` : `${l.name} liefert nichts.`);
+      meldung(l.rohstoff ? `${l.name} liefert ${NAMEN[l.rohstoff]} bei einer ${f.zahl} (${n} von 36 Würfen)${s.nebel === i ? '. Gerade lagern die Raubritter darauf.' + (NH.anteilVon(s) != null ? ` Den Räuber-Anteil bekommt ${NH.anteilVon(s) === ich() ? 'gerade du' : s.spieler[NH.anteilVon(s)].name}.` : '') : ''}` : `${l.name} liefert nichts.`);
     }
 
     /* ---------- Weitergeben bei mehreren Personen an einem Gerät ---------- */

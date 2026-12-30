@@ -294,18 +294,7 @@
       this.deko(land, insel);
 
       // Zahlenscheiben brauchen die Schrift
-      const zahlen = () => {
-        if (this.insel !== insel) return;
-        for (const f of land) {
-          const n = felder[f.i].zahl;
-          if (!n) continue;
-          const g = new T.Group().add(modell('zahlfuss', () => B.teile.zahl(n)[0], null, true), modell('zahl-' + n, () => B.teile.zahl(n)[1]));
-          g.scale.setScalar(1.16); g.position.set(f.x, this.boden(f.x, f.y + 0.42), f.y + 0.42); g.rotation.y = this.dreh;
-          insel.add(g); this.zahlen.set(f.i, g);
-          g.traverse((m) => { if (m.material?.map) { m.material.emissiveMap = m.material.map; m.material.emissive.set('#ffffff'); m.material.emissiveIntensity = 0; m.material.transparent = true; m.renderOrder = 5; /* Rauch zieht hinter der Zahl vorbei */ m.material.needsUpdate = true; this.scheiben.push(m.material); } });
-        }
-        this.nacht = null; this.male(true);
-      };
+      const zahlen = () => { if (this.insel === insel) this.setzeZahlen(); };
       document.fonts.load('700 40px Skranji', '0123456789:').then(zahlen, zahlen);
 
       if (!this.nebelEl) { this.nebelEl = modell('nebel', () => B.teile.nebel(), null, true); this.nebelEl.scale.setScalar(1.15); this.szene.add(this.nebelEl); }
@@ -317,6 +306,22 @@
       u?.siebe(insel);
       if (so.shadow.mapSize.x !== st.schatten) { so.shadow.mapSize.set(st.schatten, st.schatten); so.shadow.map?.dispose(); so.shadow.map = null; }
       this.passeAn();
+    }
+
+    /** Zahlenscheiben auf die Felder legen. Bei der Sonderregel „Neue Zahlen“ ploppen sie frisch gemischt auf. */
+    setzeZahlen(neu = false) {
+      for (const g of this.zahlen.values()) this.insel.remove(g);
+      this.zahlen.clear();
+      for (const f of this.t.felder) {
+        const n = this.karte.felder[f.i].zahl;
+        if (!n) continue;
+        const g = new T.Group().add(modell('zahlfuss', () => B.teile.zahl(n)[0], null, true), modell('zahl-' + n, () => B.teile.zahl(n)[1]));
+        g.scale.setScalar(1.16); g.position.set(f.x, this.boden(f.x, f.y + 0.42), f.y + 0.42); g.rotation.y = this.dreh;
+        this.insel.add(g); this.zahlen.set(f.i, g);
+        g.traverse((m) => { if (m.material?.map && !this.scheiben.includes(m.material)) { m.material.emissiveMap = m.material.map; m.material.emissive.set('#ffffff'); m.material.emissiveIntensity = 0; m.material.transparent = true; m.material.needsUpdate = true; this.scheiben.push(m.material); } if (m.material?.map) m.renderOrder = 5; /* Rauch zieht hinter der Zahl vorbei */ });
+      }
+      if (neu) { const alle = [...this.zahlen.values()]; this.bewege({ dauer: 1100, tu: (u) => alle.forEach((g, i) => { const w = klemme(u * 2 - i / alle.length, 0, 1); g.scale.setScalar(1.16 * Math.max(0.02, w + Math.sin(w * Math.PI) * 0.3)); }), ende: () => alle.forEach((g) => g.scale.setScalar(1.16)) }); }
+      this.nacht = null; this.male(true);
     }
 
     /** Halme, Steine, Muscheln, Treibholz und Klippen rund um die Insel, immer am selben Platz */
@@ -759,7 +764,9 @@
 
     /* ---------- Stand zeigen ---------- */
     zeige(s) {
-      if (!this.karte || (this.karte !== s.karte && JSON.stringify(this.karte) !== JSON.stringify(s.karte))) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
+      const neueKarte = NH.ui.karteNeu(this.karte, s.karte);
+      if (neueKarte === 'zahlen') { this.karte = s.karte; this.karteAlt = JSON.stringify(s.karte); this.setzeZahlen(true); }
+      else if (neueKarte) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
       this.karte = s.karte; this.stand = s; if (wunsch === 'ultra' && !ultraDa && !ultraWartet) Brett3D.setzeGrafik('ultra');
       const t = this.t, crew = (p) => s.spieler[p].crew, erst = !this.gezeigt;
       if (erst) { this.logNr = s.logNr; if (this.karteAlt !== JSON.stringify(s.karte)) { this.karteAlt = JSON.stringify(s.karte); this.seit = null; } }

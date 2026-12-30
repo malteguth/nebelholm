@@ -1,6 +1,6 @@
 # Nebelholm
 
-Ein eigenständiges Insel-Siedlerspiel für 2 bis 4 Personen im Browser, mit eigener Welt, eigenen Figuren und eigener Grafik. Man spielt gegen den Computer, reihum an einem Gerät oder online mit einem fünfstelligen Code.
+Ein eigenständiges Insel-Siedlerspiel für 2 bis 6 Personen im Browser, mit eigener Welt, eigenen Figuren und eigener Grafik. Man spielt gegen den Computer, reihum an einem Gerät oder online mit einem fünfstelligen Code.
 
 - `docs/` ist die Webseite (GitHub Pages)
 - `server/` ist der Spielserver, eine Supabase Edge Function namens `nebelholm`

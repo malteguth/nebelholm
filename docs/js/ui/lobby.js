@@ -39,15 +39,16 @@
           p.typ === 'mensch' ? h('input', { id: `platz-${online ? 'o' : 'l'}-${i}`, type: 'text', maxlength: '14', value: p.name, placeholder: i === 0 ? 'Dein Name' : `Spieler ${i + 1}`, 'aria-label': `Name von Platz ${i + 1}`, autocomplete: 'off', oninput: (ev) => { p.name = ev.target.value; } }) : h('span.platzname', null, p.typ === 'frei' ? 'Noch frei' : p.name),
           typen && h('div.umschalter', null, typen.map(([t, n]) => h('button', { type: 'button', 'aria-pressed': String(p.typ === t), onclick: () => { p.typ = t; p.name = t === 'bot' ? BOTNAME[p.crew] : ''; mal(); } }, n))),
           f.plaetze.length > 2 && i > 0 && h('button.rund.klein', { type: 'button', 'aria-label': 'Platz entfernen', html: sym.zu, onclick: () => { f.plaetze.splice(i, 1); mal(); } }));
-      }), f.plaetze.length < 4 && h('button.textknopf', { type: 'button', onclick: () => { const c = freieCrew(-1); f.plaetze.push({ crew: c, typ: online ? 'frei' : 'bot', name: online ? '' : BOTNAME[c] }); mal(); } }, h('i', { html: sym.plus }), 'Platz hinzufügen'),
+      }), f.plaetze.length < CREWS.length && h('button.textknopf', { type: 'button', onclick: () => { const c = freieCrew(-1); f.plaetze.push({ crew: c, typ: online ? 'frei' : 'bot', name: online ? '' : BOTNAME[c] }); mal(); } }, h('i', { html: sym.plus }), 'Platz hinzufügen'),
       f.plaetze[0].typ === 'mensch' && h('button.textknopf', { type: 'button', onclick: () => gestalte(0) }, h('i', { html: sym.stift }), f.plaetze[0].wappen ? 'Dein Wappen ändern' : 'Dein Wappen gestalten'));
       stufe.hidden = !f.plaetze.some((p) => p.typ === 'bot');
+      malFormen(); gross.hidden = f.plaetze.length < 5;
     };
 
     const wahlreihe = (liste, wert, setze) => { const el = h('div.umschalter.gross'); const m = () => leere(el, liste.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(wert() === k), onclick: () => { setze(k); m(); } }, n))); m(); return el; };
     const formen = h('div.formen');
-    const malFormen = () => leere(formen, Object.entries(NH.FORMEN).map(([id, x]) => h('button', { type: 'button', 'aria-pressed': String(f.form === id), onclick: () => { f.form = id; malFormen(); } }, h('i', { html: umriss(id) }), h('b', null, x.name))));
-    malFormen();
+    const malFormen = () => leere(formen, Object.entries(NH.FORMEN).map(([id, x]) => h('button', { type: 'button', 'aria-pressed': String(f.form === id), onclick: () => { f.form = id; malFormen(); } }, h('i', { html: umriss(id, f.plaetze.length) }), h('b', null, x.name))));
+    const gross = h('p.leise', null, 'Ab 5 Personen ist die Insel größer. Nach jedem Zug dürfen alle anderen kurz bauen, aber nicht handeln.');
     const zaehler = (wert, min, max, setze, einheit = '') => { const z = h('output', null, `${wert}${einheit}`); let w = wert; const st = (d) => { w = Math.min(max, Math.max(min, w + d)); z.textContent = `${w}${einheit}`; setze(w); }; return h('div.zaehlwerk', null, h('button.rund', { type: 'button', 'aria-label': 'weniger', html: sym.minus, onclick: () => st(-1) }), z, h('button.rund', { type: 'button', 'aria-label': 'mehr', html: sym.plus, onclick: () => st(1) })); };
     const stufe = h('div.feld', null, h('h3', null, 'Computergegner'), wahlreihe([['gemuetlich', 'Gemütlich'], ['clever', 'Clever']], () => f.stufe, (k) => { f.stufe = k; }));
 
@@ -67,7 +68,7 @@
     mal();
     const el = h('div.formular', null,
       h('div.feld', null, h('h3', null, online ? 'Plätze' : 'Wer spielt mit?'), plaetze), stufe,
-      h('div.feld', null, h('h3', null, 'Insel'), formen),
+      h('div.feld', null, h('h3', null, 'Insel'), formen, gross),
       h('div.feld.neben', null, h('h3', null, 'Punkteziel'), zaehler(f.ziel, 6, 16, (w) => { f.ziel = w; })),
       h('div.feld', null, h('h3', null, 'Sonderregeln'), module));
     const lies = () => {
@@ -119,7 +120,7 @@
       const text = p.status === 'offen' ? (frei ? `Code ${p.code}, ${frei} ${frei === 1 ? 'Platz' : 'Plätze'} frei` : 'Alle da, kann losgehen') : p.status === 'ende' ? `${p.plaetze[p.sieger]?.name || 'Jemand'} hat gewonnen` : meins ? 'Du bist dran' : dran ? `${dran.name} ist dran` : 'Läuft';
       return h('div.partiezeile', { klasse: meins ? 'dran' : '' },
         h('button.partieknopf', { type: 'button', onclick: () => (p.status === 'offen' ? inRunde(p.id) : ui.partie.oeffneOnline(p.id)) },
-          h('span.wappenreihe', null, p.plaetze.map((x) => h('i', { klasse: x.typ === 'frei' ? 'frei' : '', html: emblem(x, 30) }))), h('b', null, p.titel), h('small', null, text)),
+          h('span.wappenreihe', { klasse: p.plaetze.length > 4 ? 'viele' : '' }, p.plaetze.map((x) => h('i', { klasse: x.typ === 'frei' ? 'frei' : '', html: emblem(x, 30) }))), h('b', null, p.titel), h('small', null, text)),
         p.wirt && h('button.rund', { type: 'button', 'aria-label': `${p.titel} löschen`, html: sym.muell, onclick: async () => { if (await frage('Partie löschen?', 'Sie verschwindet für alle Mitspieler.', 'Löschen')) { try { await NH.netz.ruf('loeschen', { id: p.id }); laden(); } catch (e) { fehler(e); } } } }));
     };
     const laden = async () => {

@@ -51,7 +51,7 @@
       teil('Logbuch, Aktionen', 'Gekaufte Überraschungen. Eine davon darfst du pro Zug spielen.', reihe(['nebelhorn', 'bautrupp', 'strandgut', 'strandvogt', 'rueckenLogbuch'])),
       teil('Logbuch, Wahrzeichen', 'Jedes zählt verdeckt einen Punkt.', reihe(['sternwarte', 'raeucherei', 'bootswerft', 'badehaus', 'glockenturm'])),
       teil('Auszeichnungen und Bauplan', 'Je zwei Punkte für den längsten Steg und das lauteste Horn. Der Bauplan zeigt alle Kosten.', reihe(['laengster', 'lautestes', 'bauplan'])),
-      teil('Landfelder', '19 Felder werden für jede Partie neu gemischt.', h('div.felderreihe', null, landschaften.map(([id, name, was, n]) => h('figure', null, h('div', { html: `<svg viewBox="-92 -104 184 212" role="img" aria-label="${name}">${G.feld(id, 0)}${zahlen[id] ? G.setze(G.zahl(zahlen[id]), 0, 38) : ''}${id === 'geysir' ? G.setze(G.nebel(), 0, 34, 0.8) : ''}</svg>` }), h('figcaption', null, name, h('span', null, ` ${n} mal`), h('small', null, 'liefert ' + was)))))),
+      teil('Landfelder', '19 Felder werden für jede Partie neu gemischt. Zu fünft oder zu sechst sind es 30.', h('div.felderreihe', null, landschaften.map(([id, name, was, n]) => h('figure', null, h('div', { html: `<svg viewBox="-92 -104 184 212" role="img" aria-label="${name}">${G.feld(id, 0)}${zahlen[id] ? G.setze(G.zahl(zahlen[id]), 0, 38) : ''}${id === 'geysir' ? G.setze(G.nebel(), 0, 34, 0.8) : ''}</svg>` }), h('figcaption', null, name, h('span', null, ` ${n} mal`), h('small', null, 'liefert ' + was)))))),
       teil('Mannschaften', 'Sechs Tiere, sechs Farben. Jede hat 15 Stege, 5 Siedlungen und 4 Städte.', h('div.crewreihe', null, Object.entries(G.crews).map(([id, c]) => h('figure', null, h('div.crewbild', { html: wappen(id, 44) + figur('steg', id, 30) + figur('huette', id, 52) + figur('turm', id, 78) }), h('figcaption', null, c.name))))),
     );
   };
@@ -67,6 +67,7 @@
           h('li', null, h('b', null, 'Würfeln.'), ' Alle Felder mit der gewürfelten Zahl liefern. Eine Siedlung bringt 1 Karte, eine Stadt 2.'),
           h('li', null, h('b', null, 'Handeln und bauen'), ' in beliebiger Reihenfolge und so oft du kannst.'),
           h('li', null, h('b', null, 'Zug beenden.')))),
+        teil('Zu fünft und zu sechst', h('p', null, 'Die Insel hat dann 30 statt 19 Felder, und es gibt mehr Häfen und Karten. Nach jedem Zug folgt eine kurze Bauphase: Alle anderen dürfen gleichzeitig bauen und Logbuchkarten kaufen, aber nicht handeln und nichts ausspielen. Gefragt wird nur, wer etwas bauen kann. Wer dabei das Punkteziel erreicht, gewinnt, sobald der eigene Zug beginnt.')),
         teil('Bauen', h('div.kostentafel', null,
           [['Steg', 'steg', NH.KOSTEN?.steg || { holz: 1, lehm: 1 }, 'schließt an eigene Bauten an'], ['Siedlung', 'huette', NH.KOSTEN?.huette || { holz: 1, lehm: 1, schafe: 1, stroh: 1 }, '1 Punkt'], ['Stadt', 'turm', NH.KOSTEN?.turm || { stein: 3, stroh: 2 }, '2 Punkte, ersetzt eine Siedlung'], ['Logbuchkarte', null, NH.KOSTEN?.logbuch || { schafe: 1, stroh: 1, stein: 1 }, 'Aktion oder verdeckter Punkt']]
             .map(([n, f, k, t]) => h('div.kostenzeile', null, h('div.bild', { html: f ? figur(f, 'krabbe', f === 'turm' ? 54 : f === 'steg' ? 26 : 42) : NH.ui.logbuchZeichen(46) }), h('div', null, h('b', null, n), kosten(k), h('small', null, t)))))),

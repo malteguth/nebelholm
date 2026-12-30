@@ -76,6 +76,49 @@
     ]),
   };
 
+  /* Ab 5 Personen wächst alles mit: größere Insel, mehr Zahlen, Häfen, Rohstoff- und Logbuchkarten.
+     Dazu kommt nach jedem Zug eine kurze Bauphase für die anderen (Phase zwischenbau). */
+  const GROSS_AB = 5;
+  const FORMEN_GROSS = {
+    rund: form(FORMEN.rund.name, FORMEN.rund.text, [
+      '.XXXX.',
+      ' XXXXX',
+      'XXXXXX',
+      ' XXXXXX',
+      '.XXXXX',
+      ' .XXXX',
+    ]),
+    sichel: form(FORMEN.sichel.name, FORMEN.sichel.text, [
+      '.XXXXX',
+      ' XXXXXX',
+      'XXX...',
+      ' XX...',
+      'XXX...',
+      ' XXXXXX',
+      '.XXXXX',
+    ]),
+    zwilling: form(FORMEN.zwilling.name, FORMEN.zwilling.text, [
+      '.XXXX.',
+      ' XXXXXX',
+      '.XXXX.',
+      ' .XX..',
+      '.XXXX.',
+      ' XXXXXX',
+      '.XXXX.',
+    ]),
+  };
+  const GROSS = {
+    land: { hain: 6, wiese: 6, halm: 6, grube: 5, basalt: 5, geysir: 2 },
+    zahlen: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
+    haefen: ['alle', 'alle', 'alle', 'alle', 'alle', 'alle', ...ROHSTOFFE],
+    kontor: 26,
+    stapel: Object.assign({}, STAPEL, { nebelhorn: 20, bautrupp: 3, strandgut: 3, strandvogt: 3 }),
+  };
+  const istGross = n => n >= GROSS_AB;
+  /** Inselform und Material für so viele Personen */
+  NH.inselform = (id, n) => (istGross(n) ? FORMEN_GROSS : FORMEN)[id];
+  NH.stapelFuer = n => (istGross(n) ? GROSS.stapel : STAPEL);
+
   /* Eigene Wappen: nur feste Schlüssel, damit Server und Mitspieler nichts Fremdes gezeichnet bekommen.
      Die Zeichnungen dazu stehen in js/grafik/heraldik.js. */
   const WAPPEN = {
@@ -130,6 +173,7 @@
     raub: 'Wähle zuerst, wem du eine Karte abnimmst.',
     bautrupp: 'Lege zuerst deine kostenlosen Stege.',
     zug: 'Du hast in diesem Zug schon gewürfelt.',
+    zwischenbau: 'Erst dürfen die anderen noch bauen.',
     ende: 'Die Partie ist schon zu Ende.',
   };
 
@@ -511,6 +555,34 @@
     return kanten.map((kante, i) => ({ kante, art: beste[i], feld: meerfeldVor(karte, topo, kante) }));
   }
 
+  function nachbarfelder(felder) {
+    const stelle = new Map(felder.map((f, i) => [f.q + ',' + f.r, i]));
+    return felder.map(f => RICHTUNG.map(([q, r]) => stelle.get((f.q + q) + ',' + (f.r + r))).filter(n => n !== undefined));
+  }
+
+  /** Alle Zahlen der Karte neu und fair auf dieselben Felder verteilen. Landschaften und Häfen bleiben. Ändert die Karte. */
+  NH.zahlenMischen = function (karte, zieh) {
+    const { felder } = karte, topo = NH.topo(karte), nachbarn = nachbarfelder(felder);
+    const land = felder.map(f => f.land);
+    const plaetze = felder.map((f, i) => i).filter(i => felder[i].zahl);
+    const zahlen = plaetze.map(i => felder[i].zahl);
+    let beste = null, besteNote = Infinity;
+    for (let versuch = 0, gueltig = 0; versuch < 3000 && gueltig < 40; versuch++) {
+      const zahlAuf = verteileZahlen(nachbarn, plaetze, zahlen, zieh);
+      if (!zahlAuf) continue;
+      gueltig++;
+      // Felder, die ihre Zahl behalten würden, zählen als Nachteil, sonst merkt man vom Mischen wenig
+      const note = unwucht(topo, nachbarn, land, zahlAuf) + 2 * plaetze.filter(i => zahlAuf[i] === felder[i].zahl).length;
+      if (note < besteNote) { beste = zahlAuf; besteNote = note; }
+    }
+    if (!beste) {                                            // nur auf eigenwilligen Karten denkbar
+      const bunt = mischen(zahlen.slice(), zieh);
+      beste = [];
+      plaetze.forEach((i, j) => { beste[i] = bunt[j]; });
+    }
+    for (const i of plaetze) felder[i].zahl = beste[i];
+  };
+
   /** Zufällige, faire Karte aus einer Vorgabe {form, felder:[{q, r, land?}], land?, zahlen?, haefen?}.
       Felder mit festem land behalten es. Auch für Module gedacht, die eigene Inseln mitbringen. */
   NH.karteErzeugen = function (vorgabe, zieh) {
@@ -525,8 +597,7 @@
 
     const karte = { form: vorgabe.form, felder, haefen: [] };
     const topo = NH.topo({ felder });
-    const stelle = new Map(felder.map(f => [f.q + ',' + f.r, f.i]));
-    const nachbarn = felder.map(f => RICHTUNG.map(([q, r]) => stelle.get((f.q + q) + ',' + (f.r + r))).filter(n => n !== undefined));
+    const nachbarn = nachbarfelder(felder);
 
     let beste = null, besteNote = Infinity;
     for (let versuch = 0, gueltig = 0; versuch < 6000 && gueltig < 300; versuch++) {
@@ -975,7 +1046,8 @@
 
   function siegPruefen(w) {
     const { s } = w, p = s.dran;
-    if (s.phase === 'ende' || s.phase === 'gruendung') return;
+    // In der Bauphase der anderen ist niemand am Zug. Wer dort sein Ziel erreicht, gewinnt zu Beginn des eigenen Zugs.
+    if (s.phase === 'ende' || s.phase === 'gruendung' || s.phase === 'zwischenbau') return;
     const { gesamt } = punkteVon(w, p);
     if (gesamt < zielVon(w, p)) return;
     Object.assign(s, {
@@ -1010,6 +1082,34 @@
     ereignis(w, 'zugBeginn', p);
     siegPruefen(w);
   }
+
+  /* ----- Bauphase für die anderen, ab 5 Personen -----
+     s.bauend nennt alle, die noch bauen dürfen. Sie bauen gleichzeitig, damit niemand einzeln auf jeden warten muss.
+     Wer nichts bauen kann, wird nicht gefragt. */
+
+  function kannZwischenbauen(w, p) {
+    const { s } = w, { hand, vorrat } = s.spieler[p];
+    if (s.stapel.length && !fehlbetrag(hand, kostenVon(w, p, 'logbuch'))) return true;
+    return ['steg', 'huette', 'turm'].some(was => vorrat[was] > 0 && !fehlbetrag(hand, kostenVon(w, p, was)) && orteVon(w, p, was).length > 0);
+  }
+
+  function zwischenbauBeginnen(w, p) {
+    const { s } = w, n = s.spieler.length;
+    s.bauend = s.spieler.map((_, i) => (p + 1 + i) % n).filter(q => q !== p);
+    s.phase = 'zwischenbau';
+    zwischenbauWeiter(w);
+  }
+
+  function zwischenbauWeiter(w) {
+    const { s } = w;
+    if (s.phase !== 'zwischenbau') return;
+    s.bauend = s.bauend.filter(q => kannZwischenbauen(w, q));
+    if (s.bauend.length) return;
+    delete s.bauend;
+    zugBeginnen(w, (s.dran + 1) % s.spieler.length);
+  }
+
+  const imZwischenbau = (s, p) => s.phase === 'zwischenbau' && s.bauend.includes(p);
 
   /** Würfeln durch alle wurf-Filter. k.wuerfle() liefert einem Modul einen frischen Wurf,
       der schon durch die vor ihm registrierten Module gelaufen ist. */
@@ -1119,6 +1219,7 @@
   NH.wer = function (s) {
     if (s.phase === 'ende') return [];
     if (s.phase === 'abwurf') return Object.keys(s.abwurf).map(Number);
+    if (s.phase === 'zwischenbau') return s.bauend.slice();
     return [s.dran];
   };
 
@@ -1133,7 +1234,7 @@
     const w = lesemappe(s);
     s = w.s;
     const m = {
-      wuerfeln: false, zugEnde: false, handeln: false, logbuchKaufen: false,
+      wuerfeln: false, zugEnde: false, bauFertig: false, handeln: false, logbuchKaufen: false,
       gruendung: null,
       orte: { steg: [], huette: [], turm: [] },
       bauen: { steg: false, huette: false, turm: false },
@@ -1175,10 +1276,13 @@
         if (s.phase === 'zug') {
           m.zugEnde = true;
           m.handeln = handSumme(ich.hand) > 0;
-          m.logbuchKaufen = anzahl(s.stapel) > 0 && !fehlbetrag(ich.hand, kostenVon(w, p, 'logbuch'));
-          for (const was of ['steg', 'huette', 'turm']) {
-            m.bauen[was] = m.orte[was].length > 0 && ich.vorrat[was] > 0 && !fehlbetrag(ich.hand, kostenVon(w, p, was));
-          }
+        }
+      }
+      m.bauFertig = imZwischenbau(s, p);
+      if (m.bauFertig || dran && s.phase === 'zug') {
+        m.logbuchKaufen = anzahl(s.stapel) > 0 && !fehlbetrag(ich.hand, kostenVon(w, p, 'logbuch'));
+        for (const was of ['steg', 'huette', 'turm']) {
+          m.bauen[was] = m.orte[was].length > 0 && ich.vorrat[was] > 0 && !fehlbetrag(ich.hand, kostenVon(w, p, was));
         }
       }
     }
@@ -1244,6 +1348,13 @@
     if (s.phase === phase && s.dran === p) return;
     mussDranSein(s, p);
     fehler(phase === 'wurf' || s.phase !== 'zug' ? PHASENHINWEIS[s.phase] : 'Das geht gerade nicht.', 'phase');
+  }
+
+  /** Bauen und Logbuchkarten kaufen geht im eigenen Zug und in der Bauphase nach dem Zug eines anderen. */
+  function mussBauenDuerfen(s, p) {
+    if (imZwischenbau(s, p)) return;
+    if (s.phase === 'zwischenbau') fehler('Du bist mit dem Bauen schon fertig.', 'phase');
+    mussPhase(s, p, 'zug');
   }
 
   /** Richtet sich das offene Angebot an p? Ohne das Feld an gilt es allen Mitspielern. */
@@ -1359,7 +1470,7 @@
 
     bauen(w, p, a) {
       const { s } = w, { was } = a;
-      mussPhase(s, p, 'zug');
+      mussBauenDuerfen(s, p);
       if (!Object.hasOwn(MATERIAL, was)) fehler('Das kann man nicht bauen.', 'was');
       const ich = s.spieler[p], ort = nummer(a.ort);
       if (ich.vorrat[was] < 1) fehler(VORRAT_LEER[was], 'vorrat');
@@ -1371,11 +1482,12 @@
       setzeBau(s, p, was, ort);
       logge(s, { p, t: 'bau', was, ort });
       nachDemBau(w, p, was, ort);
+      zwischenbauWeiter(w);
     },
 
     logbuchKaufen(w, p, a) {
       const { s } = w, ich = s.spieler[p];
-      mussPhase(s, p, 'zug');
+      mussBauenDuerfen(s, p);
       if (!s.stapel.length) fehler('Der Logbuchstapel ist leer.', 'stapel');
       const kosten = kostenVon(w, p, 'logbuch');
       mussZahlenKoennen(ich.hand, kosten);
@@ -1383,6 +1495,7 @@
       if (a.z !== undefined && a.z !== null) mischen(s.stapel, () => zufall(s));
       ich.logbuch.push({ art: s.stapel.pop(), zug: s.zug });
       logge(s, { p, t: 'logbuchKauf' });
+      zwischenbauWeiter(w);
     },
 
     logbuch(w, p, a) {
@@ -1552,7 +1665,16 @@
       siegPruefen(w);
       if (s.phase === 'ende') return;
       logge(s, { p, t: 'zugEnde' });
-      zugBeginnen(w, (p + 1) % s.spieler.length);
+      if (istGross(s.spieler.length)) zwischenbauBeginnen(w, p);
+      else zugBeginnen(w, (p + 1) % s.spieler.length);
+    },
+
+    /** Bauphase: p möchte nichts (mehr) bauen */
+    bauFertig(w, p) {
+      const { s } = w;
+      if (!imZwischenbau(s, p)) fehler('Das geht gerade nicht.', 'phase');
+      s.bauend = s.bauend.filter(q => q !== p);
+      zwischenbauWeiter(w);
     },
 
     modul(w, p, a) {
@@ -1621,6 +1743,7 @@
     if (!Array.isArray(spieler) || spieler.length < 2 || spieler.length > CREWS.length) {
       fehler(`Am Tisch ist Platz für 2 bis ${CREWS.length} Spieler.`, 'spieler');
     }
+    const gross = istGross(spieler.length);
     const s = {
       v: 1,
       opt: optionen(opt),
@@ -1629,7 +1752,7 @@
       spieler: spieler.map(neuerSpieler),
       ecken: {}, kanten: {},
       nebel: null,
-      vorrat: leereHand(KONTOR),
+      vorrat: leereHand(gross ? GROSS.kontor : KONTOR),
       stapel: [],
       phase: 'gruendung',
       dran: 0, start: 0, zug: 0,
@@ -1649,14 +1772,14 @@
       log: [], logNr: 0,
       mod: {},
     };
-    const vorgabe = FORMEN[s.opt.form];
+    const vorgabe = (gross ? FORMEN_GROSS : FORMEN)[s.opt.form];
     if (!vorgabe) fehler('Diese Inselform gibt es nicht.', 'form');
 
     const w = mappe(s);
     const zieh = () => zufall(s);
     for (const { def } of w.aktiv) s.mod[def.id] = {};
 
-    s.karte = NH.karteErzeugen(Object.assign({}, vorgabe, { form: s.opt.form }), zieh);
+    s.karte = NH.karteErzeugen(Object.assign({}, vorgabe, { form: s.opt.form }, gross && { land: GROSS.land, zahlen: GROSS.zahlen, haefen: GROSS.haefen }), zieh);
     s.karte = filter(w, 'karte', s.karte, null, { opt: s.opt });
     s.karte.haefen = s.karte.haefen || [];
     s.karte.felder.forEach((f, i) => { f.i = i; });
@@ -1665,7 +1788,8 @@
 
     const stapel = [];
     const lege = (art, n) => { for (let i = 0; i < n; i++) stapel.push(art); };
-    for (const art of Object.keys(STAPEL)) lege(art, STAPEL[art]);
+    const grundstapel = NH.stapelFuer(spieler.length);
+    for (const art of Object.keys(grundstapel)) lege(art, grundstapel[art]);
     for (const { def } of w.aktiv) {
       for (const art of Object.keys(def.logbuchkarten || {})) lege(art, def.logbuchkarten[art].anzahl || 0);
     }

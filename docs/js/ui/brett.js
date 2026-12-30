@@ -62,15 +62,18 @@
         }
         hafen += G.setze(G.hafen(hf.art), x, y);
       }
-      const zahlen = land.map((f) => (felder[f.i].zahl ? `<g class="zahl" data-feld="${f.i}" transform="translate(${z(f.x * R)} ${z(f.y * R + 38)})"><g class="zahl-innen">${G.zahl(felder[f.i].zahl)}</g></g>` : '')).join('');
       const deko = this.deko(vb, land);
-      this.svg.innerHTML = `<defs>${defs}</defs>${lage('u', '#1A7580')}${lage('g', '#8FD0CC')}${deko}${lage('s', G.F.sand[0])}<g>${hafen}</g><g>${kacheln}</g><g class="l-nebel"></g><g class="l-zahlen">${zahlen}</g><g class="l-stege"></g><g class="l-bauten"></g><g class="l-wahl"></g><g class="l-geist"></g>`;
+      this.svg.innerHTML = `<defs>${defs}</defs>${lage('u', '#1A7580')}${lage('g', '#8FD0CC')}${deko}${lage('s', G.F.sand[0])}<g>${hafen}</g><g>${kacheln}</g><g class="l-nebel"></g><g class="l-zahlen">${this.zahlenBild(felder)}</g><g class="l-stege"></g><g class="l-bauten"></g><g class="l-wahl"></g><g class="l-geist"></g>`;
       const q = (c) => this.svg.querySelector('.' + c);
       this.lNebel = q('l-nebel'); this.lZahlen = q('l-zahlen'); this.lStege = q('l-stege'); this.lBauten = q('l-bauten'); this.lWahl = q('l-wahl'); this.lGeist = q('l-geist');
       this.stege.clear(); this.bauten.clear();
       this.nebelEl = svgEl('g', { class: 'nebel' }, G.setze(G.nebel(), 0, -34, 0.78));
       this.lNebel.append(this.nebelEl);
       this.nebelFeld = null;
+    }
+
+    zahlenBild(felder) {
+      return this.t.felder.map((f) => (felder[f.i].zahl ? `<g class="zahl" data-feld="${f.i}" transform="translate(${z(f.x * R)} ${z(f.y * R + 38)})"><g class="zahl-innen">${G.zahl(felder[f.i].zahl)}</g></g>` : '')).join('');
     }
 
     /** kleine Dinge im Meer, dort wo die Insel Platz lässt */
@@ -90,7 +93,9 @@
 
     /* ---------- Stand zeigen ---------- */
     zeige(s) {
-      if (!this.karte || (this.karte !== s.karte && JSON.stringify(this.karte) !== JSON.stringify(s.karte))) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
+      const neu = NH.ui.karteNeu(this.karte, s.karte);
+      if (neu === 'zahlen') { this.lZahlen.innerHTML = this.zahlenBild(s.karte.felder); this.nebelFeld = null; this.treffer(s.karte.felder.map((f) => f.i)); }
+      else if (neu) { this.baue(s); this.gezeigt = false; this.wahlSchl = null; }
       this.karte = s.karte;
       const t = this.t, crew = (p) => s.spieler[p].crew;
       const erst = !this.gezeigt;
@@ -262,9 +267,18 @@
     }
   }
 
+  /** Was hat sich an der Karte geändert? '' = nichts, 'zahlen' = nur die Zahlen (Sonderregel), 'alles' = eine andere Insel */
+  const karteNeu = (alt, neu) => {
+    if (!alt) return 'alles';
+    if (alt === neu) return '';
+    const text = (k, mitZahl) => JSON.stringify([k.form, k.haefen, k.felder.map((f) => [f.q, f.r, f.land, mitZahl ? f.zahl : !!f.zahl])]);
+    return text(alt) !== text(neu) ? 'alles' : text(alt, true) !== text(neu, true) ? 'zahlen' : '';
+  };
+  NH.ui.karteNeu = karteNeu;
+
   /** kleine Umrisskarte einer Inselform für die Auswahl */
-  const umriss = (form) => {
-    const liste = NH.FORMEN[form].felder || [];
+  const umriss = (form, personen = 4) => {
+    const liste = NH.inselform(form, personen).felder || [];
     const pos = liste.map((f) => { const q = f.q ?? f[0], r = f.r ?? f[1]; return [Math.sqrt(3) * (q + r / 2), 1.5 * r]; });
     const xs = pos.map((o) => o[0]), ys = pos.map((o) => o[1]);
     const farben = ['hain', 'klippe', 'lagune', 'moor', 'kluft'];

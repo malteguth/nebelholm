@@ -240,4 +240,64 @@
       },
     },
   });
+
+  /* ----- Neue Zahlen -----
+     Zählt die Siebener aller Spieler zusammen. Ist die gewählte Anzahl erreicht, wandern alle Zahlen auf andere
+     Felder, noch bevor die Raubritter versetzt werden. Zustand: s.mod.neueZahlen.n = Siebener seit dem letzten Mal */
+
+  const ZAHLEN = 'neueZahlen';
+
+  /** Für die Anzeige: {n, von} oder null, wenn die Sonderregel nicht gilt */
+  NH.zahlenwechsel = function (s) {
+    const e = s.opt.module && s.opt.module[ZAHLEN];
+    return e ? { n: (s.mod[ZAHLEN] && s.mod[ZAHLEN].n) || 0, von: Number(e.anzahl) || 3 } : null;
+  };
+
+  NH.modul({
+    id: ZAHLEN,
+    name: 'Neue Zahlen',
+    text: 'Nach einer festen Anzahl von Siebenern werden alle Zahlen neu auf die Felder gemischt. Gezählt werden die Siebener aller Spieler zusammen. Landschaften, Bauten und Raubritter bleiben, wo sie sind.',
+    einstellungen: {
+      anzahl: { name: 'Siebener bis zum Mischen', typ: 'zahl', min: 1, max: 10, standard: 3 },
+    },
+    ereignis: {
+      nachWurf({ s, e, mod, summe, zufall, log }) {
+        if (summe !== 7) return;
+        mod.n = (mod.n || 0) + 1;
+        if (mod.n < e.anzahl) return;
+        mod.n = 0;
+        NH.zahlenMischen(s.karte, zufall);
+        log({ p: null, zahlen: true, text: 'Alle Zahlen auf der Insel werden neu gemischt.' });
+      },
+    },
+  });
+
+  /* ----- Räuber-Anteil -----
+     Zustand: s.mod.raeuberAnteil.p = wer die Raubritter zuletzt versetzt hat, egal ob mit einer Sieben oder dem Sturmhorn */
+
+  const ANTEIL = 'raeuberAnteil';
+
+  /** Für Anzeige und Computergegner: Wer bekommt den Anteil? null = niemand, undefined = Sonderregel aus */
+  NH.anteilVon = function (s) {
+    if (!s.opt.module || !s.opt.module[ANTEIL]) return undefined;
+    const mod = s.mod[ANTEIL];
+    return mod && mod.p !== undefined ? mod.p : null;
+  };
+
+  NH.modul({
+    id: ANTEIL,
+    name: 'Räuber-Anteil',
+    text: 'Wer die Raubritter zuletzt versetzt hat, bekommt einen Anteil: Fällt die Zahl ihres Feldes und hätte dort jemand geerntet, erhält diese Person 1 Rohstoff des Feldes. Die Besitzer gehen wie immer leer aus.',
+    ereignis: {
+      nachNebel({ p, mod }) { mod.p = p; },
+      nachErtrag({ s, topo, mod, summe, gib, log }) {
+        const feld = s.karte.felder[s.nebel];
+        if (mod.p === undefined || !feld || feld.zahl !== summe) return;
+        const { rohstoff } = NH.LAND[feld.land] || {};
+        if (!rohstoff || !topo.felder[feld.i].ecken.some(ecke => s.ecken[ecke])) return;
+        const nimm = gib(mod.p, { [rohstoff]: 1 });
+        if (nimm[rohstoff]) log({ p: mod.p, nimm, anteil: feld.i, text: `${s.spieler[mod.p].name} bekommt 1 ${WARE[rohstoff]} als Räuber-Anteil.` });
+      },
+    },
+  });
 })();

@@ -327,7 +327,7 @@
   /** Erwarteter Wert einer gekauften Logbuchkarte. */
   function logbuchWert(L) {
     const { v, ich, p } = L;
-    const rest = Object.assign({}, NH.STAPEL);
+    const rest = Object.assign({}, NH.stapelFuer(v.spieler.length));
     for (const spieler of v.spieler) for (const art of Object.keys(spieler.gespielt)) if (art in rest) rest[art] -= spieler.gespielt[art];
     for (const { art } of ich.logbuch) if (art in rest) rest[art] -= 1;
     const gesamt = Math.max(1, Object.values(rest).reduce((n, x) => n + Math.max(0, x), 0));
@@ -379,8 +379,9 @@
   }
 
   /** Kosten bezahlen, notfalls mit Tauschen im Kontor. Liefert die Hand danach und die nötigen Tauschgeschäfte. */
-  function bezahlen(L, h, kosten) {
+  function bezahlen(L, h, kosten, ohneTausch) {
     const rest = h.map((x, i) => x - kosten[i]);
+    if (ohneTausch && rest.some(x => x < 0)) return null;
     const vorrat = liste(L.v.vorrat);
     const tausch = [];
     for (let nimm = 0; nimm < A; nimm++) {
@@ -408,12 +409,12 @@
     return was === 'logbuch' ? { t: 'logbuchKaufen', p: L.p } : { t: 'bauen', p: L.p, was, ort };
   }
 
-  /** Beste bezahlbare Verbesserung gegenüber dem Abwarten, sonst null. */
-  function bauschritt(L) {
+  /** Beste bezahlbare Verbesserung gegenüber dem Abwarten, sonst null. In der Bauphase der anderen gibt es kein Kontor. */
+  function bauschritt(L, ohneTausch) {
     const { hand } = L;
     let beste = null, besterWert = handwert(L, hand, { vertagt: true }) - risiko(L, hand) + 0.01;
     for (const plan of plaene(L)) {
-      const zahlung = bezahlen(L, hand, plan.kosten);
+      const zahlung = bezahlen(L, hand, plan.kosten, ohneTausch);
       if (zahlung) {
         const wert = plan.wert + handwert(L, zahlung.rest, { ohne: plan }) - risiko(L, zahlung.rest);
         if (wert > besterWert) { besterWert = wert; beste = { plan, zahlung }; }
@@ -471,7 +472,8 @@
       else if (e.t === 'raub') {
         if (e.rohstoff) { dazu(e.opfer, { [e.rohstoff]: 1 }, -1); dazu(e.p, { [e.rohstoff]: 1 }); }
         else h[e.p] = plus(h[e.p], anteilig(e.opfer, 1));
-      } else if (e.t === 'logbuch' && e.nimm) dazu(e.p, e.nimm);
+      } else if (e.t === 'modul' && e.p != null) { dazu(e.p, e.gib || {}, -1); dazu(e.p, e.nimm || {}); }
+      else if (e.t === 'logbuch' && e.nimm) dazu(e.p, e.nimm);
       else if (e.t === 'logbuch' && e.beute) {
         for (const q of Object.keys(e.beute)) { dazu(q, { [e.rohstoff]: e.beute[q] }, -1); dazu(e.p, { [e.rohstoff]: e.beute[q] }); }
       }
@@ -635,6 +637,9 @@
         if (v.spieler[bau.p].hand.anzahl > 0) opfer.add(bau.p);
       }
     }
+    // Räuber-Anteil: Ein Feld mit Bauten bringt mir bei jedem Treffer 1 Karte, wenn ich die Bande dorthin schicke
+    const anteil = NH.anteilVon(v);
+    if (anteil !== undefined && (feld !== v.nebel || anteil === p) && topo.felder[feld].ecken.some(e => v.ecken[e])) note += c;
     note *= 6 * L.kartenwert;                                // ungefähr so viele Würfe bleibt er liegen
     if (mitRaub && opfer.size) note += Math.max(...[...opfer].map(q => raubNote(L, q)));
     return note;
@@ -780,6 +785,8 @@
     if (v.phase === 'raub') return opferWaehlen(L);
     if (v.phase === 'bautrupp') return freienStegLegen(L);
 
+    if (v.phase === 'zwischenbau') return bauschritt(L, true) || { t: 'bauFertig', p };
+
     const eilig = v.aktionNr > ZUG_OBERGRENZE;
     if (!eilig) {
       const vorschlag = v.aktionNr < ZUG_OBERGRENZE / 2 && NH.modulVorschlaege(v, p)[0];
@@ -799,6 +806,7 @@
     if (m.gruendung === 'huette') return { t: 'gruenden', p, ecke: m.orte.huette[0] };
     if (m.gruendung === 'steg') return { t: 'gruenden', p, kante: m.orte.steg[0] };
     if (m.wuerfeln) return { t: 'wuerfeln', p };
+    if (m.bauFertig) return { t: 'bauFertig', p };
     if (m.nebel.length) return { t: 'nebel', p, feld: m.nebel[0] };
     if (m.raub.length) return { t: 'raub', p, opfer: m.raub[0] };
     if (m.freiFertig) return { t: 'freiFertig', p };

@@ -92,7 +92,8 @@ export function baueServer(NH, lager, melde) {
     nein('Gerade ist viel los an diesem Tisch. Versuch es gleich noch einmal.', 'besetzt');
   };
   const nachZug = (p) => {
-    p.dran = p.stand.dran; p.zug = p.stand.zug;
+    // Nach einem Zug dürfen ab 5 Personen die anderen kurz bauen, dann wartet der Tisch auf sie
+    p.dran = p.stand.phase === 'zwischenbau' ? NH.wer(p.stand)[0] : p.stand.dran; p.zug = p.stand.zug;
     if (p.stand.phase === 'ende') { p.status = 'ende'; p.sieger = p.stand.sieger; }
   };
   const nurWirt = (p, h) => { if (p.wirt !== h) nein('Das darf nur der Gastgeber.', 'recht'); };
@@ -100,7 +101,7 @@ export function baueServer(NH, lager, melde) {
 
   const wege = {
     async anlegen({ titel, plaetze, opt }, h) {
-      if (!Array.isArray(plaetze) || plaetze.length < 2 || plaetze.length > 4) nein('Eine Partie braucht 2 bis 4 Plätze.');
+      if (!Array.isArray(plaetze) || plaetze.length < 2 || plaetze.length > NH.CREWS.length) nein(`Eine Partie braucht 2 bis ${NH.CREWS.length} Plätze.`);
       const crews = new Set();
       const sauber = plaetze.map((x, i) => {
         if (!NH.CREWS.includes(x?.crew) || crews.has(x.crew)) nein('Jede Mannschaft darf nur einmal vorkommen.');
